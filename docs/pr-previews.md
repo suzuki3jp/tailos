@@ -25,6 +25,23 @@ PR #123 の Web URL は `https://pr-123.preview.tailos.app`。ブラウザーと
 | Environment Secret | `TAILOS_PREVIEW_GITHUB_OAUTH_CLIENT_SECRET` | Preview 用 OAuth App の Client Secret |
 | Environment Secret | `TAILOS_PREVIEW_AUTH_SECRET` | 32 文字以上の乱数。例として `openssl rand -base64 32` |
 
+## リポジトリ選択用の GitHub App
+
+Project のリポジトリ選択を Preview で検証する場合は、Preview 専用の GitHub App を用意する。ログインには引き続き初回設定の Preview 専用 OAuth App を使う。
+
+1. GitHub の **Settings → Developer settings → GitHub Apps → New GitHub App** で App を作成する。**Homepage URL** には Tailos リポジトリの URL を入力する。**Webhook → Active** をオフにし、**Where can this GitHub App be installed?** は **Only on this account** を選ぶ。リポジトリ権限は **Metadata: Read-only** のみを使い、Callback URL と Webhook URL は空欄にする。 [GitHub App の作成](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
+2. App の管理画面の **General** で数値の **App ID** を控え、**Private keys → Generate a private key** で PEM を取得する。**Install App** から自分のアカウントにインストールし、**Only select repositories** で検証用リポジトリだけを選ぶ。 [秘密鍵の生成](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps) · [App のインストール](https://docs.github.com/en/apps/creating-github-apps/installing-your-own-github-app/installing-your-own-github-app)
+3. Tailos リポジトリの **Settings → Environments → preview** に次の二つを登録する。 [GitHub Actions の Environment](https://docs.github.com/en/actions/how-tos/managing-workflow-runs-and-deployments/managing-environments-for-deployment)
+
+   | 種別 | 設定名 | 内容 |
+   | --- | --- | --- |
+   | Environment variable | `TAILOS_PREVIEW_GH_APP_ID` | Preview 専用 GitHub App の数値の App ID |
+   | Environment secret | `TAILOS_PREVIEW_GH_APP_PRIVATE_KEY` | ダウンロードした PEM の全文。ヘッダーとフッター、改行を含む |
+
+4. 設定を取り込む変更が `main` に入ったあと、対象 PR の `preview` ラベルを外して付け直す。公開済みの Web Preview にログインし、Project のリポジトリ選択に検証用リポジトリが表示されることを確認する。
+
+両方が空なら Preview は従来どおり公開され、リポジトリ選択は未設定時のエラーを返す。片方だけ設定されている場合は公開前に設定エラーを返す。公開される Worker のうち秘密鍵が渡るのは、所有者が `preview` ラベルで承認した head の API Worker だけなので、テスト用リポジトリに限定した App を使う。
+
 ## 共有 D1 のスキーマ
 
 共有 D1 への適用には **Set up PR Preview resources** を `main` から手動実行する。再実行時は設定済みの Preview URL を維持し、未適用の migration を適用する。公開済み Preview とのスキーマ互換性は実行前に確認する。

@@ -2,7 +2,7 @@
 schema: 1
 id: PDR-20261128-routine-pages
 key: web.routines.pages
-status: accepted
+status: superseded
 date: "2026-11-28"
 areas: [web, triggers]
 keywords: [Routine, Routines, Routine 一覧, Routine 詳細, Recent sessions, サイドバー, Triggers, Prompt, routineId, 10 件]

@@ -9,6 +9,7 @@ import { SessionRow } from "@/entities/session";
 import { projectsQueryOptions } from "@/features/select-project";
 import { RequestState } from "@/widgets/request-state";
 import { requestErrorStatus } from "@/shared/api";
+import { Button, Switch } from "@/shared/ui/design-systems";
 import { routineSessionsQueryOptions } from "../api/routine-sessions";
 import { triggerCondition, triggerEvent } from "../model/routine-summary";
 
@@ -37,7 +38,7 @@ function TriggerItem({
   repository?: string;
 }) {
   return (
-    <li className="flex flex-col px-3 py-1.5">
+    <li className="flex flex-col p-3">
       <p className="flex items-center gap-3 text-body leading-4 font-medium text-foreground">
         <IconBrandGithub
           aria-hidden="true"
@@ -120,9 +121,22 @@ export function RoutineDetail({ projectId, routineId }: Props) {
   )?.repository;
   return (
     <div className="flex flex-col gap-12">
-      <h1 className="text-page-title font-semibold break-words text-foreground">
-        {routine.name}
-      </h1>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <h1 className="text-page-title font-semibold break-words text-foreground">
+          {routine.name}
+        </h1>
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
+          <Switch isSelected={routine.enabled} isReadOnly>
+            Enabled
+          </Switch>
+          <div className="flex items-center gap-1.5">
+            <Button isDisabled>Edit</Button>
+            <Button variant="destructive" isDisabled>
+              Delete
+            </Button>
+          </div>
+        </div>
+      </header>
       <Section title="Triggers">
         <ul className="flex w-full max-w-90 flex-col divide-y divide-border">
           <TriggerItem trigger={routine.trigger} repository={repository} />

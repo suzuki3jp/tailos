@@ -6,7 +6,10 @@ import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-test("publishes Previews using Wrangler's output file without account subdomain access when stdout contains module logs", (t) => {
+const testAppId = "456";
+const testAppKey = "test-private-key\nsecond-line\n";
+
+function runPreviewDeploy(t, { appId, appKey } = {}) {
   const temp = mkdtempSync(join(tmpdir(), "tailos-preview-test-"));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const script = fileURLToPath(new URL("./deploy.mjs", import.meta.url));
@@ -22,6 +25,13 @@ const fs = require("node:fs");
 const args = process.argv.slice(2);
 const api = args[1] === "@tailos/api";
 const config = JSON.parse(fs.readFileSync(args[args.indexOf("--config") + 1]));
+const secrets = JSON.parse(fs.readFileSync(args[args.indexOf("--secrets-file") + 1]));
+assert.equal(process.env.TAILOS_PREVIEW_GH_APP_PRIVATE_KEY, undefined);
+assert.equal(process.env.TAILOS_GH_APP_PRIVATE_KEY, undefined);
+assert.equal(config.previews.vars.TAILOS_GH_APP_PRIVATE_KEY, api && !${Boolean(appId)} ? "" : undefined);
+assert.equal(secrets.TAILOS_GH_APP_ID, undefined);
+assert.equal(config.previews.vars.TAILOS_GH_APP_ID, api ? ${JSON.stringify(appId)} : undefined);
+assert.equal(secrets.TAILOS_GH_APP_PRIVATE_KEY, api ? ${JSON.stringify(appKey)} : undefined);
 assert.equal(config.workers_dev, false);
 assert.equal(config.preview_urls, api);
 if (api) assert.equal(config.previews.vars.TAILOS_WEB_ORIGIN, "${web}");
@@ -92,6 +102,8 @@ globalThis.fetch = async (input, options) => {
         TAILOS_GITHUB_OAUTH_CLIENT_SECRET: "test-client-secret",
         TAILOS_OPERATOR_GITHUB_ID: "123",
         BETTER_AUTH_SECRET: "x".repeat(32),
+        TAILOS_PREVIEW_GH_APP_ID: appId ?? "",
+        TAILOS_PREVIEW_GH_APP_PRIVATE_KEY: appKey ?? "",
         GITHUB_OUTPUT: output,
       },
       encoding: "utf8",
@@ -99,6 +111,39 @@ globalThis.fetch = async (input, options) => {
     },
   );
   assert.ifError(result.error);
+  return { result, output, web };
+}
+
+test("publishes Previews from Wrangler's output file without a GitHub App or account subdomain access", (t) => {
+  const { result, output, web } = runPreviewDeploy(t);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(readFileSync(output, "utf8"), `url=${web}\n`);
+});
+
+test("passes Preview GitHub App credentials only to the API Worker", (t) => {
+  const { result, output, web } = runPreviewDeploy(t, {
+    appId: testAppId,
+    appKey: testAppKey,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(output, "utf8"), `url=${web}\n`);
+});
+
+test("rejects partial GitHub App configuration and a nonnumeric App ID", async (t) => {
+  const cases = [
+    ["App ID only", { appId: testAppId }],
+    ["private key only", { appKey: testAppKey }],
+    [
+      "OAuth Client ID instead of App ID",
+      { appId: "Iv1.client", appKey: testAppKey },
+    ],
+  ];
+  for (const [name, config] of cases) {
+    await t.test(name, (t) => {
+      const { result } = runPreviewDeploy(t, config);
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /Configure both TAILOS_PREVIEW_GH_APP_ID/);
+      assert.ok(!result.stderr.includes(testAppKey.trim()));
+    });
+  }
 });

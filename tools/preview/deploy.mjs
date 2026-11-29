@@ -34,6 +34,16 @@ login.secrets.BETTER_AUTH_SECRET = digest(
   login.secrets.BETTER_AUTH_SECRET,
   "session",
 );
+const githubAppId = process.env.TAILOS_PREVIEW_GH_APP_ID?.trim();
+const githubAppKey = process.env.TAILOS_PREVIEW_GH_APP_PRIVATE_KEY;
+if (
+  (githubAppId || githubAppKey) &&
+  (!/^[1-9]\d*$/.test(githubAppId ?? "") || !githubAppKey?.trim())
+)
+  throw new Error(
+    "Configure both TAILOS_PREVIEW_GH_APP_ID (numeric App ID) and TAILOS_PREVIEW_GH_APP_PRIVATE_KEY for the Preview GitHub App",
+  );
+
 const bucket = {
   binding: "RUN_ARTIFACTS",
   bucket_name: "tailos-preview-run-artifacts",
@@ -148,6 +158,10 @@ try {
       previews: {
         vars: {
           ...login.vars,
+          // Override Wrangler's inheritance of omitted secrets when the App is disabled.
+          ...(githubAppId
+            ? { TAILOS_GH_APP_ID: githubAppId }
+            : { TAILOS_GH_APP_PRIVATE_KEY: "" }),
           TAILOS_WEB_ORIGIN: web,
           TAILOS_BROWSER_API_VIA_WEB: "true",
           TAILOS_PREVIEW: "true",
@@ -157,7 +171,11 @@ try {
         observability: { enabled: true, redact_query_string: true },
       },
     },
-    { ...login.secrets, ...proxy },
+    {
+      ...login.secrets,
+      ...proxy,
+      ...(githubAppKey ? { TAILOS_GH_APP_PRIVATE_KEY: githubAppKey } : {}),
+    },
   );
   const apiDeploymentOrigin = findApiDeploymentOrigin(apiDeployment);
   await verify(apiDeploymentOrigin, "/health", serviceIs("tailos-api"), {

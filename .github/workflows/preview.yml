@@ -132,6 +132,8 @@ jobs:
           TAILOS_OPERATOR_GITHUB_ID: ${{ vars.TAILOS_PREVIEW_OPERATOR_GITHUB_ID }}
           TAILOS_GITHUB_OAUTH_CLIENT_SECRET: ${{ secrets.TAILOS_PREVIEW_GITHUB_OAUTH_CLIENT_SECRET }}
           BETTER_AUTH_SECRET: ${{ secrets.TAILOS_PREVIEW_AUTH_SECRET }}
+          TAILOS_PREVIEW_GH_APP_ID: ${{ vars.TAILOS_PREVIEW_GH_APP_ID }}
+          TAILOS_PREVIEW_GH_APP_PRIVATE_KEY: ${{ secrets.TAILOS_PREVIEW_GH_APP_PRIVATE_KEY }}
         run: node tools/preview/deploy.mjs "$PR" "$SHA" "$RUNNER_TEMP/preview"
       - name: Link the Preview from the PR
         if: steps.revision.outputs.deploy == 'true'

@@ -28,7 +28,7 @@ const config = JSON.parse(fs.readFileSync(args[args.indexOf("--config") + 1]));
 const secrets = JSON.parse(fs.readFileSync(args[args.indexOf("--secrets-file") + 1]));
 assert.equal(process.env.TAILOS_PREVIEW_GH_APP_PRIVATE_KEY, undefined);
 assert.equal(process.env.TAILOS_GH_APP_PRIVATE_KEY, undefined);
-assert.equal(config.previews.vars.TAILOS_GH_APP_PRIVATE_KEY, undefined);
+assert.equal(config.previews.vars.TAILOS_GH_APP_PRIVATE_KEY, api && !${Boolean(appId)} ? "" : undefined);
 assert.equal(secrets.TAILOS_GH_APP_ID, undefined);
 assert.equal(config.previews.vars.TAILOS_GH_APP_ID, api ? ${JSON.stringify(appId)} : undefined);
 assert.equal(secrets.TAILOS_GH_APP_PRIVATE_KEY, api ? ${JSON.stringify(appKey)} : undefined);

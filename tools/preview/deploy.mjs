@@ -158,7 +158,10 @@ try {
       previews: {
         vars: {
           ...login.vars,
-          ...(githubAppId ? { TAILOS_GH_APP_ID: githubAppId } : {}),
+          // Override Wrangler's inheritance of omitted secrets when the App is disabled.
+          ...(githubAppId
+            ? { TAILOS_GH_APP_ID: githubAppId }
+            : { TAILOS_GH_APP_PRIVATE_KEY: "" }),
           TAILOS_WEB_ORIGIN: web,
           TAILOS_BROWSER_API_VIA_WEB: "true",
           TAILOS_PREVIEW: "true",

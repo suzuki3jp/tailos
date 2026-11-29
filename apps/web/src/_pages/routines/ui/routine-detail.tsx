@@ -122,7 +122,7 @@ export function RoutineDetail({ projectId, routineId }: Props) {
   return (
     <div className="flex flex-col gap-12">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <h1 className="text-page-title font-semibold break-words text-foreground">
+        <h1 className="min-w-0 truncate text-page-title font-semibold text-foreground">
           {routine.name}
         </h1>
         <div className="flex shrink-0 flex-wrap items-center gap-3">

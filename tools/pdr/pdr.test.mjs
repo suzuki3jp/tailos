@@ -108,7 +108,7 @@ test("real questions find this session's decisions and keep unknown rationale no
     ["kind", "PDR-20261113-007"],
     ["未適用 migration", "PDR-20261113-008"],
     ["GIF 背景", "PDR-20261113-009"],
-    ["人間 承認", "PDR-20261113-002"],
+    ["人間 承認", "PDR-20261130-pdr-recording-scope"],
     ["チャットを保存しない", "PDR-20261113-011"],
     ["返答が長いとどうなる", "PDR-20261113-003"],
     ["なぜ8000文字なのか", "PDR-20261113-004"],
@@ -132,7 +132,7 @@ test("real questions find this session's decisions and keep unknown rationale no
   assert.equal(unknown.authoritative, false);
   for (const id of [
     "PDR-20261113-001",
-    "PDR-20261113-002",
+    "PDR-20261130-pdr-recording-scope",
     "PDR-20261113-003",
     "PDR-20261113-006",
     "PDR-20261113-007",

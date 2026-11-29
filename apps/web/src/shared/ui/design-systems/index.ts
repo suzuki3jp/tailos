@@ -12,6 +12,7 @@ export {
 } from "./input-group";
 export { Label } from "./label";
 export { Select, type SelectGroup, type SelectOption } from "./select";
+export { Switch } from "./switch";
 export {
   TextArea,
   TextField,

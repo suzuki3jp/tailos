@@ -3,6 +3,8 @@ import type { RepositoryTarget } from "@tailos/core/runner";
 export type IssueTarget = RepositoryTarget & { issueNumber: number };
 
 export type NotificationState = "processing" | "succeeded" | "failed";
+const notificationAssets =
+  "https://raw.githubusercontent.com/suzuki3jp/tailos/30e388aa2f00003b15415646c178426f6c607c9a/apps/web/public/assets/";
 const notificationLabels = {
   processing: "処理中",
   succeeded: "完了",
@@ -74,7 +76,7 @@ export function commentBody(
   const alt = notificationLabels[state];
   const asset =
     state === "processing" ? "tailos-rolling-v1.gif" : `tailos-${state}-v1.png`;
-  return `![Tailos が${alt}](${new URL(`/assets/${asset}`, origin)})\n\n${link}<!-- tailos:run:${n.run_id}:v1 -->`;
+  return `![Tailos が${alt}](${notificationAssets}${asset})\n\n${link}<!-- tailos:run:${n.run_id}:v1 -->`;
 }
 export type NotificationStore = {
   claim(): Promise<IssueNotification[]>;

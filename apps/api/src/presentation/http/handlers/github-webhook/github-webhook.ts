@@ -2,6 +2,7 @@ import {
   dispatchIssueEvent,
   type IssueGuidance,
   type IssueIgnoreReason,
+  type IssueReplayScope,
   type IssueResult,
 } from "@/application/routines/dispatch-issue.ts";
 import type { Routine } from "@/application/routines/routines.ts";
@@ -27,7 +28,6 @@ function parseJson(body: string): unknown {
 export function createGithubWebhook(
   scheduleRun: (env: Bindings) => ((id: string) => Promise<void>) | undefined,
   admit: (env: Bindings) => AdmitIssueMessage,
-  findOperatorUserId: (env: Bindings) => Promise<string | null>,
   validSignature: (
     secret: string,
     header: string | undefined,
@@ -47,7 +47,7 @@ export function createGithubWebhook(
     env: Bindings,
     source: IssueMessage["source"],
     deliveryId: string,
-    ownerId: string,
+    scope: IssueReplayScope,
     diagnostics?: { traceId: string; requestId: string },
   ) => Promise<IssueResult[]> = async () => [],
   latestCommentSession: (
@@ -125,11 +125,6 @@ export function createGithubWebhook(
       await decision("delivery", "failed");
       return c.json({ error: "missing_delivery_id" }, 400);
     }
-    const ownerId = await findOperatorUserId(c.env);
-    if (!ownerId) {
-      await decision("operator", "failed");
-      return c.json({ error: "operator_not_initialized" }, 503);
-    }
     const source: IssueMessage["source"] =
       normalized.kind === "label"
         ? "github.issue-label"
@@ -142,14 +137,13 @@ export function createGithubWebhook(
         {
           event: normalized,
           deliveryId: delivery,
-          ownerId,
           diagnostics: c.get("diagnosticRequest"),
         },
         {
           projects: () => readProjects(c.env),
           routines: (id) => readRoutines(c.env, id),
-          replay: (id, owner) =>
-            replay(c.env, source, id, owner, c.get("diagnosticRequest")),
+          replay: (id, scope) =>
+            replay(c.env, source, id, scope, c.get("diagnosticRequest")),
           admit: admit(c.env),
           latestCommentSession: (scope) => latestCommentSession(c.env, scope),
           guide: async (guidance) => {

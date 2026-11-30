@@ -16,7 +16,7 @@ import {
   createTestOperator,
   testLoginBindings,
 } from "@/infrastructure/auth/testing.ts";
-import { getOperatorSession } from "@/infrastructure/auth/login.ts";
+import { getLoginSession } from "@/infrastructure/auth/login.ts";
 import { createOperatorAuth } from "@/presentation/http/middlewares/operator.ts";
 import { initialSessionTitle } from "@/application/sessions/start-session.ts";
 import type { Bindings } from "@/bindings.ts";
@@ -39,7 +39,7 @@ async function setup(t: import("vitest").TestContext) {
   const scheduled: string[] = [];
   const { projectSessionRoutes } = createSessionRoutes(
     (env) => d1Sessions(env.DB),
-    createOperatorAuth(getOperatorSession),
+    createOperatorAuth(getLoginSession),
     {
       deps: (env) => ({
         project: async (ownerId, projectId) =>

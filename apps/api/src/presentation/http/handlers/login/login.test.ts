@@ -7,7 +7,7 @@ import {
 } from "@/infrastructure/auth/testing.ts";
 import {
   createLoginAuth,
-  findOperatorUserId,
+  findOnlyGithubUser,
 } from "@/infrastructure/auth/login.ts";
 
 test.for([false, true])(
@@ -28,7 +28,6 @@ async function exerciseGitHubLogin(viaWeb: boolean, t: TestContext) {
   };
   const callback = `${origin}${base}/auth/callback/github`;
   const fetch = globalThis.fetch;
-  let githubId = 999;
   let exchanges = 0;
   const mock = vi
     .spyOn(globalThis, "fetch")
@@ -46,7 +45,7 @@ async function exerciseGitHubLogin(viaWeb: boolean, t: TestContext) {
       }
       if (url === "https://api.github.com/user") {
         return Response.json({
-          id: githubId,
+          id: 999,
           login: "operator",
           name: "Operator",
           email: null,
@@ -127,14 +126,6 @@ async function exerciseGitHubLogin(viaWeb: boolean, t: TestContext) {
   await finish({ ...wrongState, state: "wrong" });
   expect(exchanges).toBe(0);
 
-  const denied = await finish(await start());
-  expect(denied.headers.get("Location") ?? "").toMatch(/error=/);
-  expect(await findOperatorUserId(env)).toBe(null);
-  expect(await DB.prepare("SELECT COUNT(*) AS n FROM users").first("n")).toBe(
-    0,
-  );
-
-  githubId = 123;
   const login = await start();
   const granted = await finish(login);
   expect(granted.headers.get("Location")).toBe(webOrigin + "/login");
@@ -180,14 +171,14 @@ async function exerciseGitHubLogin(viaWeb: boolean, t: TestContext) {
     headers: new Headers({ Cookie: sessionCookie }),
   });
   assert(current);
-  expect(current.user.id).toBe(await findOperatorUserId(env));
+  expect(current.user.id).toBe(await findOnlyGithubUser(DB));
   expect(current.user.id).toMatch(/^[\da-f-]{36}$/);
   expect(
     await DB.prepare(
       "SELECT account_id, access_token, refresh_token FROM auth_accounts",
     ).first(),
   ).toStrictEqual({
-    account_id: "123",
+    account_id: "999",
     access_token: null,
     refresh_token: null,
   });

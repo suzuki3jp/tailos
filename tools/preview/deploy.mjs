@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { readLoginConfig } from "../../apps/api/scripts/login-config.mjs";
 import { webBrowserApiPath } from "../../packages/core/src/auth.ts";
+import { accessBindings, isAccessChallenge } from "../access.mjs";
 import { cloudflare, previewDatabase } from "./cloudflare.mjs";
 import {
   findApiDeploymentOrigin,
@@ -24,6 +25,7 @@ const [number, sha, artifactDir] = process.argv.slice(2);
 const name = previewName(number);
 if (!/^[\da-f]{40}$/.test(sha ?? "")) throw new Error("Invalid commit SHA");
 const web = webPreviewOrigin(name);
+const access = accessBindings(process.env);
 const digest = (key, purpose) =>
   createHmac("sha256", key).update(`${purpose}:${name}`).digest("base64url");
 const login = readLoginConfig(process.env, web);
@@ -131,7 +133,7 @@ async function verify(origin, healthPath, isReady, headers) {
     try {
       const response = await fetch(new URL(healthPath, origin), {
         headers,
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(8_000),
       });
       if (await isReady(response)) return;
@@ -178,38 +180,24 @@ try {
     },
   );
   const apiDeploymentOrigin = findApiDeploymentOrigin(apiDeployment);
-  await verify(apiDeploymentOrigin, "/health", serviceIs("tailos-api"), {
-    "X-Tailos-Preview-Proxy": secret,
-  });
-  deploy(
-    "web",
-    {
-      main: join(artifacts, "web/server/index.js"),
-      rules: [{ type: "ESModule", globs: ["**/*.js", "**/*.mjs"] }],
-      assets: {
-        directory: join(artifacts, "web/client"),
-        binding: "ASSETS",
-        run_worker_first: [webBrowserApiPath, `${webBrowserApiPath}/*`],
-      },
-      previews: {
-        vars: { TAILOS_PREVIEW_API_ORIGIN: apiDeploymentOrigin },
-        images: { binding: "IMAGES" },
-      },
-    },
-    proxy,
-  );
-  await verify(web, "/health", serviceIs("tailos-web"));
-  // A 401 here proves the public Web reaches the API with the proxy secret.
+  const apiHeaders = { "X-Tailos-Preview-Proxy": secret };
   await verify(
-    web,
+    apiDeploymentOrigin,
+    "/health",
+    serviceIs("tailos-api"),
+    apiHeaders,
+  );
+  await verify(
+    apiDeploymentOrigin,
     `${webBrowserApiPath}/account`,
     (response) => response.status === 401,
+    apiHeaders,
   );
   const loginStart = await fetch(
-    new URL(`${webBrowserApiPath}/auth/login`, web),
+    new URL(`${webBrowserApiPath}/auth/login`, apiDeploymentOrigin),
     {
       method: "POST",
-      headers: { Origin: web },
+      headers: { ...apiHeaders, Origin: web },
       redirect: "manual",
       signal: AbortSignal.timeout(15_000),
     },
@@ -225,6 +213,31 @@ try {
     throw new Error(
       "Preview login did not start with the expected GitHub callback",
     );
+  deploy(
+    "web",
+    {
+      main: join(artifacts, "web/server/index.js"),
+      rules: [{ type: "ESModule", globs: ["**/*.js", "**/*.mjs"] }],
+      assets: {
+        directory: join(artifacts, "web/client"),
+        binding: "ASSETS",
+        run_worker_first: [webBrowserApiPath, `${webBrowserApiPath}/*`],
+      },
+      previews: {
+        vars: { ...access, TAILOS_PREVIEW_API_ORIGIN: apiDeploymentOrigin },
+        images: { binding: "IMAGES" },
+      },
+    },
+    proxy,
+  );
+  // The PR Worker never receives an Access credential from CI.
+  const challenged = (response) =>
+    isAccessChallenge(response, access.TAILOS_ACCESS_TEAM_DOMAIN);
+  await Promise.all(
+    ["/", "/health", "/favicon.ico", `${webBrowserApiPath}/account`].map(
+      (path) => verify(web, path, challenged),
+    ),
+  );
   process.stdout.write(`Preview: ${web} (${sha})\n`);
 } finally {
   rmSync(temp, { recursive: true, force: true });

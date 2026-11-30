@@ -33,7 +33,6 @@ test("the authenticated HTTP router preserves WebSocket upgrades through CORS an
     BETTER_AUTH_SECRET: "test-only-47-characters-of-random-looking-value",
     TAILOS_GITHUB_OAUTH_CLIENT_ID: "test-client",
     TAILOS_GITHUB_OAUTH_CLIENT_SECRET: "test-secret",
-    TAILOS_OPERATOR_GITHUB_ID: "123",
   };
   const { DB, worker } = await createTestBindings(t, {
     script: bundle.outputFiles[0].text,
@@ -105,7 +104,6 @@ test("real WebSocket resumes durable changes, supports ping, and revokes a delet
   });
   const { DB, RUN_ARTIFACTS, worker } = await createTestBindings(t, {
     script: bundle.outputFiles[0].text,
-    bindings: { TAILOS_OPERATOR_GITHUB_ID: "123" },
     durableObjects: {
       SESSION_STREAM: { className: "SessionStream", useSQLite: true },
     },

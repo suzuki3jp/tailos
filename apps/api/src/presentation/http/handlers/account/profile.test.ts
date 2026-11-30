@@ -14,13 +14,11 @@ test.for([false, true])(
       ...testLoginBindings(DB),
       TAILOS_BROWSER_API_VIA_WEB: viaWeb ? "true" : undefined,
     };
-    const other = await createTestOperator({
-      ...bindings,
-      TAILOS_OPERATOR_GITHUB_ID: "456",
-    });
-    await DB.prepare("UPDATE users SET email = ? WHERE id = ?")
-      .bind("other@example.test", other.id)
-      .run();
+    const other = await createTestOperator(
+      bindings,
+      "456",
+      "other@example.test",
+    );
     const operator = await createTestOperator(bindings);
     const image = "https://avatars.githubusercontent.com/u/123?v=4";
     await DB.prepare("UPDATE users SET image = ? WHERE id = ?")
@@ -51,14 +49,14 @@ test.for([false, true])(
       bindings.TAILOS_WEB_ORIGIN,
     );
     expect((await router.request(url, {}, bindings)).status).toBe(401);
-    expect(
-      (
-        await router.request(
-          url,
-          { headers: { Cookie: other.cookie } },
-          bindings,
-        )
-      ).status,
-    ).toBe(401);
+    const otherResponse = await router.request(
+      url + `?userId=${operator.id}`,
+      { headers: { Cookie: other.cookie } },
+      bindings,
+    );
+    expect(otherResponse.status).toBe(200);
+    expect(await otherResponse.json()).toMatchObject({
+      email: "other@example.test",
+    });
   },
 );

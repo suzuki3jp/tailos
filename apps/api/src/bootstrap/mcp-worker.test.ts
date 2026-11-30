@@ -21,7 +21,7 @@ test("the MCP SDK and key verification run inside the deployed workerd compatibi
     script: bundle.outputFiles[0].text,
     bindings: {
       TAILOS_PUBLIC_ORIGIN: origin,
-      TAILOS_OPERATOR_GITHUB_ID: "123",
+      BETTER_AUTH_SECRET: "test-only-47-characters-of-random-looking-value",
     },
   });
   await DB.prepare(

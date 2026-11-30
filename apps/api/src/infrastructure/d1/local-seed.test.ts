@@ -3,7 +3,7 @@ import app from "@/bootstrap/http.ts";
 import { createLoginAuth } from "@/infrastructure/auth/login.ts";
 import { createLoginSessionCookie } from "@/infrastructure/auth/session-cookie.ts";
 import { testLoginBindings } from "@/infrastructure/auth/testing.ts";
-import { seedGithubId, seedLocalDatabase } from "./local-seed.ts";
+import { seedLocalDatabase } from "./local-seed.ts";
 import { createTestDb } from "./testing.ts";
 import { listDueRunIds } from "./run-recovery.ts";
 
@@ -13,7 +13,6 @@ test("seeded data is visible through ordinary browser authentication", async (t)
     ...testLoginBindings(DB),
     TAILOS_PUBLIC_ORIGIN: "http://localhost:8787",
     TAILOS_WEB_ORIGIN: "http://localhost:3000",
-    TAILOS_OPERATOR_GITHUB_ID: seedGithubId,
   };
   const ownerId = await seedLocalDatabase(DB);
   await DB.prepare("UPDATE projects SET name = ? WHERE name = ?")

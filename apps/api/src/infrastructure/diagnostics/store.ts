@@ -324,20 +324,20 @@ export function diagnosticReader(
   db: D1Database,
   bucket?: RunArtifactsBucket,
 ): DiagnosticReader {
+  const visible = `(t.owner_id = ? OR (t.owner_id IS NULL AND NOT EXISTS (
+    SELECT 1 FROM auth_accounts a WHERE a.provider_id = 'github' AND a.user_id <> ?
+  )))`;
   const owned = (ownerId: string, traceId: string) =>
     db
       .prepare(
-        "SELECT id FROM diagnostic_traces WHERE id = ? AND (owner_id = ? OR owner_id IS NULL) AND expires_at > ?",
+        `SELECT t.id FROM diagnostic_traces t WHERE t.id = ? AND ${visible} AND t.expires_at > ?`,
       )
-      .bind(traceId, ownerId, Date.now())
+      .bind(traceId, ownerId, ownerId, Date.now())
       .first();
   return {
     async traces(ownerId, filter) {
-      const clauses = [
-        "(t.owner_id = ? OR t.owner_id IS NULL)",
-        "t.expires_at > ?",
-      ];
-      const values: (string | number)[] = [ownerId, Date.now()];
+      const clauses = [visible, "t.expires_at > ?"];
+      const values: (string | number)[] = [ownerId, ownerId, Date.now()];
       if (filter.runId) {
         clauses.push(
           "(t.run_id = ? OR t.id IN (SELECT from_trace FROM diagnostic_links WHERE to_trace = ?))",
@@ -409,8 +409,8 @@ export function diagnosticReader(
     async body(ownerId, artifactId) {
       const row = await db
         .prepare(`SELECT a.object_key AS objectKey, a.digest, a.expires_at AS expiresAt FROM diagnostic_artifacts a
-        JOIN diagnostic_traces t ON t.id = a.trace_id WHERE a.id = ? AND (t.owner_id = ? OR t.owner_id IS NULL) AND t.expires_at > ?`)
-        .bind(artifactId, ownerId, Date.now())
+        JOIN diagnostic_traces t ON t.id = a.trace_id WHERE a.id = ? AND ${visible} AND t.expires_at > ?`)
+        .bind(artifactId, ownerId, ownerId, Date.now())
         .first<{ objectKey: string; digest: string; expiresAt: number }>();
       if (!row) return null;
       if (row.expiresAt <= Date.now())

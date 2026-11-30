@@ -110,7 +110,6 @@ function setup(t) {
       TAILOS_PROJECTS: "[]",
       TAILOS_GITHUB_OAUTH_CLIENT_ID: "test-client",
       TAILOS_GITHUB_OAUTH_CLIENT_SECRET: "test-client-secret",
-      TAILOS_OPERATOR_GITHUB_ID: "123",
       BETTER_AUTH_SECRET: "test-only-47-characters-of-random-looking-value",
       CREDENTIAL_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
       ...overrides,
@@ -177,14 +176,6 @@ test("deploy uses existing resources and removes temporary runtime secrets", (t)
     "inspect Project table",
     ["--filter", "@tailos/runner", "run", "build"],
     ["d1", "migrations", "apply", "DB", "--remote"],
-    [
-      "d1",
-      "execute",
-      "DB",
-      "--remote",
-      "--command",
-      "UPDATE projects SET owner_id = (SELECT user_id FROM auth_accounts WHERE provider_id = 'github' AND account_id = '123') WHERE owner_id IS NULL",
-    ],
     "check Project owners",
     [
       "deploy",
@@ -213,7 +204,6 @@ test("deploy uses existing resources and removes temporary runtime secrets", (t)
   );
   expect(published.config.vars.TAILOS_WEB_ORIGIN).toBe("https://tailos.app");
   expect(published.config.vars.TAILOS_BROWSER_API_VIA_WEB).toBe("true");
-  expect(published.config.vars.TAILOS_OPERATOR_GITHUB_ID).toBe("123");
   expect(published.config.vars.TAILOS_GITHUB_OAUTH_CLIENT_ID).toBe(
     "test-client",
   );
@@ -335,14 +325,14 @@ test("deploy refuses to publish while legacy projects have no initialized owner"
     writeFileSync(join(cwd, marker), "");
   const result = runDeploy();
   expect(result.status).not.toBe(0);
-  expect(result.stderr).toContain("configured operator to log in");
+  expect(result.stderr).toContain("Assign the remaining legacy Projects");
   expect(readCalls().some((call) => call.command[0] === "deploy")).toBe(false);
   expect(
     readdirSync(cwd).some((file) => file.startsWith("wrangler.deploy.")),
   ).toBe(false);
 });
 
-test("deploy asks for GitHub login configuration when deleted legacy Projects remain without an operator", (t) => {
+test("deploy refuses to publish with unassigned deleted Projects even with login disabled", (t) => {
   const { cwd, runDeploy, readCalls } = setup(t);
   for (const marker of [
     "database",
@@ -352,16 +342,12 @@ test("deploy asks for GitHub login configuration when deleted legacy Projects re
   ])
     writeFileSync(join(cwd, marker), "");
   const result = runDeploy({
-    TAILOS_OPERATOR_GITHUB_ID: "",
     TAILOS_GITHUB_OAUTH_CLIENT_ID: "",
     TAILOS_GITHUB_OAUTH_CLIENT_SECRET: "",
     BETTER_AUTH_SECRET: "",
   });
   expect(result.status).not.toBe(0);
-  expect(result.stderr).toContain(
-    "GitHub login configuration, including TAILOS_OPERATOR_GITHUB_ID",
-  );
-  expect(result.stderr).not.toContain("configured operator to log in");
+  expect(result.stderr).toContain("Assign the remaining legacy Projects");
   expect(readCalls().some((call) => call.command[0] === "deploy")).toBe(false);
   expect(
     readdirSync(cwd).some((file) => file.startsWith("wrangler.deploy.")),

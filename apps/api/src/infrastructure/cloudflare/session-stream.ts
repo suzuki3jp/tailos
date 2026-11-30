@@ -30,7 +30,7 @@ export class SessionStream
     return Boolean(
       await this.env.DB.prepare(`SELECT l.id FROM login_sessions l JOIN sessions s ON s.owner_id = l.user_id
       WHERE l.id = ? AND l.user_id = ? AND l.expires_at > ? AND s.id = ? AND (? IS NULL OR s.project_id = ?)
-      AND EXISTS (SELECT 1 FROM auth_accounts a WHERE a.user_id = l.user_id AND a.provider_id = 'github' AND a.account_id = ?)`)
+      AND EXISTS (SELECT 1 FROM auth_accounts a WHERE a.user_id = l.user_id AND a.provider_id = 'github')`)
         .bind(
           subscription.loginId,
           subscription.ownerId,
@@ -38,7 +38,6 @@ export class SessionStream
           subscription.sessionId,
           subscription.projectId ?? null,
           subscription.projectId ?? null,
-          this.env.TAILOS_OPERATOR_GITHUB_ID ?? "",
         )
         .first(),
     );

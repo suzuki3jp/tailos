@@ -25,7 +25,6 @@ Runner イメージは API Worker と同じリリースに含める。`schedulin
 | Secret | `CLOUDFLARE_API_TOKEN` | デプロイ用の Cloudflare API トークン |
 | Variable | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare アカウント ID。既存の同名 Secret も使える |
 | Variable | `TAILOS_GITHUB_OAUTH_CLIENT_ID` | ログイン専用 GitHub OAuth App の Client ID |
-| Variable | `TAILOS_OPERATOR_GITHUB_ID` | 運用者の GitHub ユーザー ID（数値） |
 | Secret | `TAILOS_GITHUB_OAUTH_CLIENT_SECRET` | ログイン専用 GitHub OAuth App の Client Secret |
 | Secret | `BETTER_AUTH_SECRET` | ログイン用に `openssl rand -base64 32` で生成した鍵 |
 | Secret | `CREDENTIAL_ENCRYPTION_KEY` | `openssl rand -base64 32` で生成した暗号化キー |
@@ -47,13 +46,14 @@ Project の設定は D1 に保存し、`/projects` から管理する。`TAILOS_
 
 `0010_project_account_identity.sql` は既存 Project（削除済みも含む）の名前を保存済みの `repository` 値で補完する。UUID、版、更新時刻、過去の変更履歴は変更しない。100 文字を超える既存値も切り詰めない。以後の新規作成と名前の変更は、前後の空白を除いて 1〜100 文字の必須入力にする。
 
-デプロイスクリプトは SQL migration の適用後、未割り当ての Project を `TAILOS_OPERATOR_GITHUB_ID` に対応する Tailos 内部ユーザーへ割り当ててから Worker を公開する。現在の運用者が一度もログインしていない場合は、既存デプロイでログインしてから移行する。対応する内部ユーザーがないまま未割り当て行が残る場合、公開を停止する。GitHub ログインが未設定なら `TAILOS_OPERATOR_GITHUB_ID` を含むログイン設定一式を追加し、設定済みなら現在の運用者でログインしてからデプロイを再実行する。既に割り当てた所有者は、運用者の設定変更や再実行で移転しない。
+デプロイスクリプトは SQL migration の適用後に Project の所有者を確認し、未割り当ての行が残っていれば公開前に停止する。既存環境の移行では、旧環境で使っていた GitHub アカウントと Tailos の内部ユーザーを照合してから、未割り当て行を補完する。
 
 migration 適用後に旧 Worker が受理した新規追加・インポートも、DB の互換トリガーで名前と所有者を INSERT 時に保存する。この場合の所有者は旧 Worker が認証結果から保存した作成者 ID であり、名前は repository 値を使う。所有者割り当ての後に旧リクエストが完了した場合も、未割り当てや空の名前を残さない。作成履歴は一件に保ち、revision と時刻は変えない。
 
-ローカルで SQL migration のみを適用した既存 DB にも、現在の運用者でログインした後に次の SQL をローカル D1 へ適用する。`123` は現在の `TAILOS_OPERATOR_GITHUB_ID` に置き換える。これは初回の未割り当て分だけを対象とし、既存所有者は変更しない。
+次の SQL の `123` を確認済みの GitHub ユーザー ID に置き換え、最初の SELECT が対応する内部ユーザー一件を返すことを確認する。未割り当て分に UPDATE を適用したあと、件数が 0 になってからデプロイを再実行する。ローカルの既存 D1 も同じ手順で移行できる。
 
 ```sql
+SELECT user_id FROM auth_accounts WHERE provider_id = 'github' AND account_id = '123';
 UPDATE projects SET owner_id = (
   SELECT user_id FROM auth_accounts
   WHERE provider_id = 'github' AND account_id = '123'
@@ -94,10 +94,24 @@ SELECT count(*) AS unassigned FROM projects WHERE owner_id IS NULL;
 
 ## Web のデプロイ
 
+### Cloudflare Access の設定
+
+1. Cloudflare Zero Trust を有効にする。Access の **Applications** で **Self-hosted** のアプリケーションを作り、パス指定なしの `tailos.app` を保護する。Allow を運用者の登録メールアドレスに限定する。WebSocket を通すためにホスト名で設定する。 [Cloudflare Access for Workers](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)
+2. `tailos.app/health` のアプリケーションを作り、**Bypass → Include → Everyone** を設定する。ダッシュボードの Path 欄には `health` を入力する。Cloudflare はパスのポリシーを配下にも適用するため、手順 1 の保護アプリケーションに `tailos.app/health/*` を追加する。公開の稼働確認用 JSON は `/health` から取得する。 [Application paths](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/) [Bypass](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/#bypass)
+3. 次の値を GitHub Actions に登録する。未認証のトップページ、静的アセット、`/api/v1` の API と OAuth コールバックが Access に転送され、`/health` が `{"status":"ok","service":"tailos-web"}` を返すことを確認する。Access で認証したブラウザーから GitHub ログインと Session の WebSocket を確認する。Preview の Web は [Preview の初回設定](pr-previews.md#初回設定)に従う。
+4. 切り替え後、以前の GitHub ユーザー ID 変数を GitHub Actions の設定から削除する。旧バージョンへロールバックする間は、Access を維持し、旧バージョンが必要とする変数を一時的に復元する。
+
+| 種別 | 設定名 | 値 |
+| --- | --- | --- |
+| リポジトリ変数 | `TAILOS_ACCESS_TEAM_DOMAIN` | チームドメイン。例は `tailos.cloudflareaccess.com` |
+| `production-web` 変数 | `TAILOS_ACCESS_AUD` | `tailos.app` の Access アプリケーションの AUD |
+
+`api.tailos.app` の GitHub Webhook と Remote MCP はそれぞれの認証を使う。本番の Web Worker と API Worker の `workers.dev` と Preview URL は無効にする。Issue 通知の画像は公開リポジトリの固定コミットを参照する。
+
 ### 初回の Web 公開
 
 1. マージ前に GitHub Actions の `production-web` 環境を作り、デプロイ元を `main` に制限する。Web Worker と `suzuki3.jp` の Custom Domain を設定できる `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を登録する。既存の API 用 D1 と R2 があり、進行中の Run が完了していることを確認する。
-2. `main` の CI が通ると、API の公開確認後に Wrangler が `tailos-web` Worker を作成し、静的アセットをアップロードして `tailos.app` を割り当てる。Web が使う Cloudflare リソースはこのデプロイで揃う。最後に `/health` が Web Worker を返すまで再試行する。
+2. `tailos.app` の Custom Domain と Access を用意する。デプロイは API を更新する前に保護対象の代表パスが Cloudflare Access へリダイレクトされることを確認する。API の公開確認後に Wrangler が Web を更新し、最後に公開の `/health` が Web Worker の稼働確認用 JSON を返すまで再試行する。
 3. API が新ドメインで応答したら、下記の GitHub OAuth App のコールバックと GitHub App の Webhook URL を更新する。Web 公開後に GitHub でログインし直し、テスト Issue から Session まで確認する。
 
 ドメイン割り当てが失敗した場合は、Cloudflare の **Domains & Routes** と DNS を確認する。旧 API Worker や prototype に紐づいたままなら解除し、最新の `main` に対する **Deploy** の失敗ジョブを再実行する。
@@ -110,7 +124,7 @@ SELECT count(*) AS unassigned FROM projects WHERE owner_id IS NULL;
 
 切り替え後は `/login` で再ログインする。本番は `Domain` のない `__Host-tailos.session_token` を発行する。旧共有 Cookie の署名は無効になり、ブラウザーに残っていれば `tailos.app` の HTML 応答で削除する。ローカルは `localhost` のホスト限定 Cookie をポート間で共有する。詳細は [Cookie の適用範囲](pdr/records/PDR-20261122-login-cookie-scope.md) を参照する。
 
-GitHub の **Settings → Developer settings → OAuth Apps** でログイン専用アプリを登録する。Homepage URL は `https://tailos.app`、Authorization callback URL は `https://tailos.app/api/v1/auth/callback/github` とする。運用者の数値 ID は、たとえば `gh api user --jq .id` で取得できる。ログイン専用 OAuth App の Client ID と Client Secret を上の表に従って設定する。
+GitHub の **Settings → Developer settings → OAuth Apps** でログイン専用アプリを登録する。Homepage URL は `https://tailos.app`、Authorization callback URL は `https://tailos.app/api/v1/auth/callback/github` とする。ログイン専用 OAuth App の Client ID と Client Secret を上の表に従って設定する。Access を通過したあと、既存の Project、Session、接続を開くにはそれらを所有する GitHub アカウントでログインする。
 
 ## GitHub App
 

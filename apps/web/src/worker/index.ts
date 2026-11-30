@@ -5,6 +5,7 @@ import {
   fetchBrowserApi,
   type BrowserApiBindings,
 } from "@/shared/config/index.server";
+import { hasAccess, type AccessBindings } from "./access";
 
 const legacyCookieName = `__Secure-${loginSessionCookieName}`;
 
@@ -17,7 +18,37 @@ export default {
         pathname.startsWith(`${webBrowserApiPath}/`));
     if ((isPreview || isApiRequest) && origin !== apiOrigin)
       return new Response(null, { status: 404 });
-    if (isApiRequest) return fetchBrowserApi(env, request);
+    const isPublicHealth =
+      !isPreview &&
+      origin === apiOrigin &&
+      pathname === "/health" &&
+      (request.method === "GET" || request.method === "HEAD");
+    if (
+      !import.meta.env.DEV &&
+      usesWebApiProxy &&
+      !isPublicHealth &&
+      !(await hasAccess(request, env))
+    )
+      return new Response(null, {
+        status: 403,
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    if (isApiRequest) {
+      const upstream = new Request(request);
+      for (const name of request.headers.keys()) {
+        if (name.startsWith("cf-access-")) upstream.headers.delete(name);
+      }
+      const cookies = request.headers.get("Cookie");
+      if (cookies) {
+        const tailosCookies = cookies
+          .split(";")
+          .filter((cookie) => !cookie.trimStart().startsWith("CF_"));
+        if (tailosCookies.length)
+          upstream.headers.set("Cookie", tailosCookies.join(";"));
+        else upstream.headers.delete("Cookie");
+      }
+      return fetchBrowserApi(env, upstream);
+    }
 
     const nonce = btoa(
       String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
@@ -71,4 +102,6 @@ export default {
     }
     return securedResponse;
   },
-} satisfies ExportedHandler<{ ASSETS: Fetcher } & BrowserApiBindings>;
+} satisfies ExportedHandler<
+  { ASSETS: Fetcher } & BrowserApiBindings & AccessBindings
+>;

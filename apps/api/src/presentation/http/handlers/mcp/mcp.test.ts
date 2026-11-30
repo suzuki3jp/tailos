@@ -157,9 +157,7 @@ test("MCP requires its own unexpired, owner-bound key and validates the origin a
       { method, headers: { Authorization: `Bearer ${key}`, ...headers } },
       env,
     );
-  expect((await send({ ...f.env, TAILOS_OPERATOR_GITHUB_ID: "" })).status).toBe(
-    404,
-  );
+  expect((await send({ ...f.env, BETTER_AUTH_SECRET: "" })).status).toBe(404);
   expect(
     (
       await send(f.env, {
@@ -186,9 +184,6 @@ test("MCP requires its own unexpired, owner-bound key and validates the origin a
   await f.env.DB.prepare("UPDATE mcp_keys SET expires_at = ? WHERE id = ?")
     .bind(Date.now() + 60_000, f.keyId)
     .run();
-  expect(
-    (await send({ ...f.env, TAILOS_OPERATOR_GITHUB_ID: "999" })).status,
-  ).toBe(401);
   expect((await send(f.env, { Origin: "https://other.example" })).status).toBe(
     403,
   );
@@ -204,6 +199,10 @@ test("MCP requires its own unexpired, owner-bound key and validates the origin a
   const unauth = await send(f.env, { Authorization: "" });
   expect(unauth.headers.get("WWW-Authenticate")).toContain("Bearer");
   expect(unauth.headers.get("Cache-Control")).toBe("private, no-store");
+  await f.env.DB.prepare("DELETE FROM auth_accounts WHERE user_id = ?")
+    .bind(f.operator.id)
+    .run();
+  expect((await send()).status).toBe(401);
 });
 
 test("modern and legacy MCP discover the same read-only tools and usage", async (t) => {

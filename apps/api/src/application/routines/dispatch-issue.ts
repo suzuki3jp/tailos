@@ -34,6 +34,11 @@ export type IssueResult = {
   runId?: string;
   disposition: "started" | "queued";
 };
+export type IssueReplayScope = {
+  installationId: number;
+  repositoryId: number;
+  issueNumber: number;
+};
 /** A reply telling the commenter how to start, sent once per comment. */
 export type IssueGuidance = {
   id: string;
@@ -67,13 +72,12 @@ export async function dispatchIssueEvent(
   input: {
     event: IssueEvent;
     deliveryId: string;
-    ownerId: string;
     diagnostics?: { traceId: string; requestId: string };
   },
   deps: {
     projects(): Promise<ProjectRecord[]>;
     routines(projectId: string): Promise<Routine[]>;
-    replay(deliveryId: string, ownerId: string): Promise<IssueResult[]>;
+    replay(deliveryId: string, scope: IssueReplayScope): Promise<IssueResult[]>;
     admit: AdmitIssueMessage;
     latestCommentSession(scope: {
       ownerId: string;
@@ -89,11 +93,13 @@ export async function dispatchIssueEvent(
   const data = event.data;
   const source: IssueMessage["source"] =
     event.kind === "label" ? "github.issue-label" : "github.issue-comment";
+  const scope = {
+    installationId: data.installation.id,
+    repositoryId: data.repository.id,
+    issueNumber: data.issue.number,
+  };
   const results = new Map(
-    (await deps.replay(input.deliveryId, input.ownerId)).map((r) => [
-      r.routineId,
-      r,
-    ]),
+    (await deps.replay(input.deliveryId, scope)).map((r) => [r.routineId, r]),
   );
   const started: string[] = [];
   let failed: string[] = [];
@@ -102,8 +108,8 @@ export async function dispatchIssueEvent(
     let conflict = false;
     for (const record of await deps.projects()) {
       const project = record.project;
+      const ownerId = record.ownerId;
       if (
-        record.ownerId !== input.ownerId ||
         project.repositoryId !== data.repository.id ||
         project.repository.toLowerCase() !==
           data.repository.full_name.toLowerCase()
@@ -155,7 +161,7 @@ export async function dispatchIssueEvent(
           .map((routine) => ({ routine, startsSession: true }));
       else {
         const latest = await deps.latestCommentSession({
-          ownerId: input.ownerId,
+          ownerId,
           projectId: project.id,
           repositoryId: project.repositoryId,
           issueNumber: data.issue.number,
@@ -199,7 +205,7 @@ export async function dispatchIssueEvent(
         const executionContext: ExecutionContext = {
           version: 1,
           engine: routine.engine,
-          connectionId: agentConnectionId(routine.engine, input.ownerId),
+          connectionId: agentConnectionId(routine.engine, ownerId),
           ...(routine.model && { model: routine.model }),
           ...(routine.effort && { effort: routine.effort }),
           routine: {
@@ -222,7 +228,7 @@ export async function dispatchIssueEvent(
               event.kind === "label" ? input.deliveryId : event.data.comment.id,
             ]),
             deliveryId: input.deliveryId,
-            ownerId: input.ownerId,
+            ownerId,
             projectId: project.id,
             projectRevision: record.revision,
             routineId: routine.id,

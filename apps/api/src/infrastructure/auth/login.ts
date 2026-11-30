@@ -11,7 +11,6 @@ import {
 } from "@tailos/core/auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth/minimal";
-import { github } from "better-auth/social-providers";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import {
@@ -33,18 +32,9 @@ export function createLoginAuth(env: Bindings) {
   const secret = env.BETTER_AUTH_SECRET;
   const clientId = env.TAILOS_GITHUB_OAUTH_CLIENT_ID;
   const clientSecret = env.TAILOS_GITHUB_OAUTH_CLIENT_SECRET;
-  const githubId = env.TAILOS_OPERATOR_GITHUB_ID;
-  if (
-    !origin ||
-    !webOrigin ||
-    !secret ||
-    !clientId ||
-    !clientSecret ||
-    !githubId
-  )
+  if (!origin || !webOrigin || !secret || !clientId || !clientSecret)
     return null;
 
-  const provider = github({ clientId, clientSecret });
   if (viaWeb && new URL(origin).protocol !== "https:") return null;
   return betterAuth({
     baseURL: origin,
@@ -82,15 +72,7 @@ export function createLoginAuth(env: Bindings) {
     telemetry: { enabled: false },
     session: { disableSessionRefresh: true },
     socialProviders: {
-      github: {
-        clientId,
-        clientSecret,
-        async getUserInfo(tokens) {
-          const info = await provider.getUserInfo(tokens);
-          if (!info || String(info.data.id) !== githubId) return null;
-          return info;
-        },
-      },
+      github: { clientId, clientSecret },
     },
     account: {
       accountLinking: { enabled: false },
@@ -118,29 +100,31 @@ export function createLoginAuth(env: Bindings) {
   });
 }
 
-export async function findOperatorUserId(env: Bindings) {
-  const githubId = env.TAILOS_OPERATOR_GITHUB_ID;
-  if (!githubId) return null;
-  const [account] = await drizzle(env.DB)
-    .select({ userId: authAccounts.userId })
+export async function findOnlyGithubUser(db: Bindings["DB"]) {
+  const accounts = await drizzle(db)
+    .selectDistinct({ userId: authAccounts.userId })
     .from(authAccounts)
-    .where(
-      and(
-        eq(authAccounts.providerId, providerId),
-        eq(authAccounts.accountId, githubId),
-      ),
-    );
-  return account?.userId ?? null;
+    .where(eq(authAccounts.providerId, providerId))
+    .limit(2);
+  return accounts.length === 1 ? accounts[0].userId : null;
 }
 
-export async function getOperatorSession(
+export async function getLoginSession(
   env: Bindings,
   headers: Headers,
   auth: Pick<LoginAuth, "api"> | null = createLoginAuth(env),
 ) {
-  if (!auth) return null;
-  const session = await auth.api.getSession({ headers });
-  if (!session || session.user.id !== (await findOperatorUserId(env)))
-    return null;
-  return session;
+  const session = await auth?.api.getSession({ headers });
+  if (!session) return null;
+  const [account] = await drizzle(env.DB)
+    .select({ id: authAccounts.id })
+    .from(authAccounts)
+    .where(
+      and(
+        eq(authAccounts.providerId, providerId),
+        eq(authAccounts.userId, session.user.id),
+      ),
+    )
+    .limit(1);
+  return account ? session : null;
 }

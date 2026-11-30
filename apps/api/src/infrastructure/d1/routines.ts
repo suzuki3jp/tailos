@@ -2,7 +2,10 @@ import { diagnosticRetentionMs } from "@tailos/core/diagnostics";
 import type { D1Database } from "@cloudflare/workers-types";
 import * as v from "valibot";
 import type { IssueMessage } from "@/application/triggers/admit-trigger.ts";
-import type { IssueResult } from "@/application/routines/dispatch-issue.ts";
+import type {
+  IssueReplayScope,
+  IssueResult,
+} from "@/application/routines/dispatch-issue.ts";
 import {
   routine,
   routineSettings,
@@ -133,18 +136,32 @@ export async function replayIssueDelivery(
   db: D1Database,
   source: IssueMessage["source"],
   deliveryId: string,
-  ownerId: string,
+  scope: IssueReplayScope,
   diagnostics?: { traceId: string; requestId: string },
 ): Promise<IssueResult[]> {
   const rows = await db
-    .prepare(`SELECT i.routine_id AS routineId, i.session_id AS sessionId, i.run_id AS runId
-    FROM session_inbox i JOIN sessions s ON s.id = i.session_id
-    WHERE i.source = ? AND i.delivery_id = ? AND s.owner_id = ? AND i.routine_id IS NOT NULL`)
-    .bind(source, deliveryId, ownerId)
-    .all<{ routineId: string; sessionId: string; runId: string | null }>();
+    .prepare(`SELECT i.routine_id AS routineId, i.session_id AS sessionId, i.run_id AS runId, r.owner_id AS ownerId
+    FROM session_inbox i JOIN routine_sessions r ON r.session_id = i.session_id AND r.routine_id = i.routine_id
+    WHERE i.source = ? AND i.delivery_id = ? AND r.repository_id = ? AND r.issue_number = ?
+    AND json_extract(i.execution_context, '$.repository.installationId') = ?
+    ORDER BY i.id`)
+    .bind(
+      source,
+      deliveryId,
+      scope.repositoryId,
+      scope.issueNumber,
+      scope.installationId,
+    )
+    .all<{
+      routineId: string;
+      sessionId: string;
+      runId: string | null;
+      ownerId: string;
+    }>();
   if (diagnostics && rows.results.length) {
     const now = Date.now();
     const { traceId, requestId } = diagnostics;
+    const { ownerId, sessionId } = rows.results[0];
     await db
       .batch([
         db
@@ -153,35 +170,40 @@ export async function replayIssueDelivery(
           .bind(
             traceId,
             ownerId,
-            rows.results[0].sessionId,
+            sessionId,
             source,
             deliveryId,
             requestId,
             now,
             now + diagnosticRetentionMs,
           ),
-        ...rows.results.flatMap((row) => [
-          ...(row.runId
-            ? [
-                db
-                  .prepare(`INSERT INTO diagnostic_links (from_trace, to_trace, relation)
+        ...rows.results
+          .filter((row) => row.ownerId === ownerId)
+          .flatMap((row) => [
+            ...(row.runId
+              ? [
+                  db
+                    .prepare(`INSERT INTO diagnostic_links (from_trace, to_trace, relation)
           VALUES (?, ?, 'replays') ON CONFLICT DO NOTHING`)
-                  .bind(traceId, `run/${row.runId}`),
-              ]
-            : []),
-          db
-            .prepare(`INSERT INTO diagnostic_events (event_id, trace_id, span_id, producer_id, request_id, occurred_at, received_at, name, attributes)
+                    .bind(traceId, `run/${row.runId}`),
+                ]
+              : []),
+            db
+              .prepare(`INSERT INTO diagnostic_events (event_id, trace_id, span_id, producer_id, request_id, occurred_at, received_at, name, attributes)
           VALUES (?, ?, ?, 'api', ?, ?, ?, 'trigger.decided', ?)`)
-            .bind(
-              crypto.randomUUID(),
-              traceId,
-              traceId,
-              requestId,
-              now,
-              now,
-              JSON.stringify({ outcome: "replayed", routineId: row.routineId }),
-            ),
-        ]),
+              .bind(
+                crypto.randomUUID(),
+                traceId,
+                traceId,
+                requestId,
+                now,
+                now,
+                JSON.stringify({
+                  outcome: "replayed",
+                  routineId: row.routineId,
+                }),
+              ),
+          ]),
       ])
       .catch(() => {
         // oxlint-disable-next-line no-console -- IDs only; diagnostics do not change a committed replay result.

@@ -83,5 +83,4 @@ export type Bindings = BrowserApiOrigins & {
   TAILOS_PREVIEW?: "true";
   TAILOS_GITHUB_OAUTH_CLIENT_ID?: string;
   TAILOS_GITHUB_OAUTH_CLIENT_SECRET?: string;
-  TAILOS_OPERATOR_GITHUB_ID?: string;
 };

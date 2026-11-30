@@ -9,7 +9,7 @@ import {
   createTestOperator,
   testLoginBindings,
 } from "@/infrastructure/auth/testing.ts";
-import { getOperatorSession } from "@/infrastructure/auth/login.ts";
+import { getLoginSession } from "@/infrastructure/auth/login.ts";
 import { createOperatorAuth } from "@/presentation/http/middlewares/operator.ts";
 import type { Bindings } from "@/bindings.ts";
 
@@ -34,7 +34,7 @@ test("operator-only CRUD and repository discovery enforce Origin, validation and
     createProjectRoutes(
       (env) => d1Projects(env.DB),
       () => ({ verify, list }),
-      createOperatorAuth(getOperatorSession),
+      createOperatorAuth(getLoginSession),
     ),
   );
   const send = (
@@ -171,7 +171,7 @@ test("imports only valid unique legacy projects and verifies all GitHub targets 
     createProjectRoutes(
       (env) => d1Projects(env.DB),
       () => ({ verify, list: async () => [] }),
-      createOperatorAuth(getOperatorSession),
+      createOperatorAuth(getLoginSession),
     ),
   );
   const send = (body: unknown) =>

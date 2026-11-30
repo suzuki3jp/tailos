@@ -2,7 +2,7 @@
 schema: 1
 id: PDR-20261116-project-owner-assignment
 key: project.ownership.assignment
-status: accepted
+status: superseded
 date: "2026-11-16"
 areas: [projects, auth, deployment]
 keywords: [owner_id, 内部ユーザーID, 既存Project, 所有者移行, 実装範囲]

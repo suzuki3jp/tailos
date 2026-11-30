@@ -4,11 +4,21 @@ import worker from "@/worker/index.ts";
 const render = vi.hoisted(() =>
   vi.fn<(request: Request) => Promise<Response>>(),
 );
-
-vi.mock("vinext/server/fetch-handler", () => ({ default: { fetch: render } }));
-vi.mock("@/shared/config", () => ({
+const hasAccess = vi.hoisted(() => vi.fn().mockResolvedValue(true));
+const web = vi.hoisted(() => ({
   apiOrigin: "https://tailos.app",
   isPreview: false,
+}));
+
+vi.mock("vinext/server/fetch-handler", () => ({ default: { fetch: render } }));
+vi.mock("./access", () => ({ hasAccess }));
+vi.mock("@/shared/config", () => ({
+  get apiOrigin() {
+    return web.apiOrigin;
+  },
+  get isPreview() {
+    return web.isPreview;
+  },
   usesWebApiProxy: true,
 }));
 
@@ -19,6 +29,31 @@ const context = {} as ExecutionContext;
 afterEach(() => {
   vi.unstubAllEnvs();
   render.mockReset();
+  hasAccess.mockReset().mockResolvedValue(true);
+  web.apiOrigin = "https://tailos.app";
+  web.isPreview = false;
+});
+
+test("rejects unauthenticated Web and API requests before rendering or forwarding", async () => {
+  vi.stubEnv("DEV", false);
+  hasAccess.mockResolvedValue(false);
+  const fetch = vi.fn();
+  const bindings = { ...env, BROWSER_API: { fetch, connect: vi.fn() } };
+
+  for (const request of [
+    new Request("https://tailos.app/"),
+    new Request("https://tailos.app/health/extra"),
+    new Request("https://tailos.app/health", { method: "POST" }),
+    new Request("https://tailos.example/health"),
+    new Request("https://tailos.app/api/v1/auth/login"),
+    new Request("https://tailos.app/api/v1/account"),
+  ]) {
+    const response = await worker.fetch(request, bindings, context);
+    expect(response.status).toBe(403);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  }
+  expect(render).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 test("protects HTML documents and gives vinext the same fresh nonce as the browser", async () => {
@@ -81,17 +116,39 @@ test("protects HTML documents and gives vinext the same fresh nonce as the brows
   expect(next.headers.get("Content-Security-Policy")).not.toBe(csp);
 });
 
-test("preserves the health route response", async () => {
-  const health = Response.json({ status: "ok", service: "tailos-web" });
-  render.mockResolvedValueOnce(health);
+test.for(["GET", "HEAD"])(
+  "allows the public production health route for %s",
+  async (method) => {
+    vi.stubEnv("DEV", false);
+    hasAccess.mockResolvedValue(false);
+    const health = Response.json({ status: "ok", service: "tailos-web" });
+    render.mockResolvedValueOnce(health);
+
+    const response = await worker.fetch(
+      new Request("https://tailos.app/health", { method }),
+      env,
+      context,
+    );
+
+    expect(response).toBe(health);
+    expect(hasAccess).not.toHaveBeenCalled();
+  },
+);
+
+test("requires Access for Preview health", async () => {
+  vi.stubEnv("DEV", false);
+  web.apiOrigin = "https://pr-123.preview.tailos.app";
+  web.isPreview = true;
+  hasAccess.mockResolvedValue(false);
 
   const response = await worker.fetch(
-    new Request("https://tailos.example/health"),
+    new Request(`${web.apiOrigin}/health`),
     env,
     context,
   );
 
-  expect(response).toBe(health);
+  expect(response.status).toBe(403);
+  expect(render).not.toHaveBeenCalled();
 });
 
 test("passes the original API request and OAuth redirect through the service binding", async () => {
@@ -108,7 +165,8 @@ test("passes the original API request and OAuth redirect through the service bin
       method: "POST",
       headers: {
         Origin: "https://tailos.app",
-        Cookie: "__Host-tailos.session_token=new",
+        Cookie: "CF_Authorization=edge; __Host-tailos.session_token=new",
+        "Cf-Access-Jwt-Assertion": "edge-token",
       },
       body: "form=value",
     },
@@ -120,9 +178,16 @@ test("passes the original API request and OAuth redirect through the service bin
     context,
   );
   expect(result).toBe(redirect);
-  expect(fetch).toHaveBeenCalledExactlyOnceWith(request, {
-    redirect: "manual",
-  });
+  expect(fetch).toHaveBeenCalledOnce();
+  const [forwarded, options] = fetch.mock.calls[0] as [Request, RequestInit];
+  expect(forwarded.url).toBe(request.url);
+  expect(forwarded.headers.get("Cookie")).toBe(
+    "__Host-tailos.session_token=new",
+  );
+  expect(forwarded.headers.has("Cf-Access-Jwt-Assertion")).toBe(false);
+  expect(forwarded.headers.get("Origin")).toBe("https://tailos.app");
+  expect(await forwarded.text()).toBe("form=value");
+  expect(options).toEqual({ redirect: "manual" });
   expect(render).not.toHaveBeenCalled();
 });
 

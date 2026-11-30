@@ -6,10 +6,7 @@ import { parseArgs } from "node:util";
 import { browserApiOrigin } from "../src/application/auth/login.ts";
 import { createLoginAuth } from "../src/infrastructure/auth/login.ts";
 import { createLoginSessionCookie } from "../src/infrastructure/auth/session-cookie.ts";
-import {
-  seedGithubId,
-  seedLocalDatabase,
-} from "../src/infrastructure/d1/local-seed.ts";
+import { seedLocalDatabase } from "../src/infrastructure/d1/local-seed.ts";
 
 const apiDirectory = new URL("../", import.meta.url);
 const configPath = fileURLToPath(new URL("wrangler.jsonc", apiDirectory));
@@ -26,7 +23,6 @@ function ensureSeedEnvironment() {
         `BETTER_AUTH_SECRET=${randomBytes(32).toString("base64url")}`,
         `TAILOS_GITHUB_OAUTH_CLIENT_ID=${dummyOAuth}`,
         `TAILOS_GITHUB_OAUTH_CLIENT_SECRET=${dummyOAuth}`,
-        `TAILOS_OPERATOR_GITHUB_ID=${seedGithubId}`,
         "",
       ].join("\n"),
       { flag: "wx", mode: 0o600 },
@@ -75,8 +71,7 @@ async function main() {
     const { env } = platform;
     if (
       env.TAILOS_GITHUB_OAUTH_CLIENT_ID !== dummyOAuth ||
-      env.TAILOS_GITHUB_OAUTH_CLIENT_SECRET !== dummyOAuth ||
-      env.TAILOS_OPERATOR_GITHUB_ID !== seedGithubId
+      env.TAILOS_GITHUB_OAUTH_CLIENT_SECRET !== dummyOAuth
     )
       throw new Error(
         `Expected the dummy authentication settings in ${envFile}.`,

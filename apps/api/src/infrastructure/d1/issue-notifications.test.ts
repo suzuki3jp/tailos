@@ -193,7 +193,7 @@ test("comment renders only image and session link plus hidden marker", () => {
       desired_state: "processing",
     }),
   ).toBe(
-    "![Tailos が処理中](https://tailos.app/assets/tailos-rolling-v1.gif)\n\n[セッションを開く ↗](https://tailos.app/sessions/session)\n\n<!-- tailos:run:run:v1 -->",
+    "![Tailos が処理中](https://raw.githubusercontent.com/suzuki3jp/tailos/30e388aa2f00003b15415646c178426f6c607c9a/apps/web/public/assets/tailos-rolling-v1.gif)\n\n[セッションを開く ↗](https://tailos.app/sessions/session)\n\n<!-- tailos:run:run:v1 -->",
   );
 });
 

@@ -31,7 +31,7 @@ const triggerInput = v.strictObject({
 export function createTriggerRoutes(
   scheduleRun: (env: Bindings) => ((id: string) => Promise<void>) | undefined,
   admit: (env: Bindings) => AdmitTrigger,
-  findOperatorUserId: (env: Bindings) => Promise<string | null>,
+  findSmokeUserId: (env: Bindings) => Promise<string | null>,
 ) {
   const triggerRoutes = new Hono<{ Bindings: Bindings }>();
   triggerRoutes.use("*", smokeAuth);
@@ -41,8 +41,7 @@ export function createTriggerRoutes(
     if (!parsed.success) return c.json({ error: "invalid_input" }, 400);
 
     const { deliveryId, target, prompt, engine } = parsed.output;
-    const operatorId =
-      engine === "codex" ? await findOperatorUserId(c.env) : null;
+    const operatorId = engine === "codex" ? await findSmokeUserId(c.env) : null;
     if (engine === "codex" && !operatorId)
       return c.json({ error: "operator_not_initialized" }, 503);
 

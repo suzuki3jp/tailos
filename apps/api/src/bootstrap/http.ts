@@ -19,8 +19,8 @@ import { validSignature } from "@/infrastructure/github/webhook-signature.ts";
 import { createOperatorAuth } from "@/presentation/http/middlewares/operator.ts";
 import {
   createLoginAuth,
-  findOperatorUserId,
-  getOperatorSession,
+  findOnlyGithubUser,
+  getLoginSession,
 } from "@/infrastructure/auth/login.ts";
 import { findOwnedRun } from "@/infrastructure/d1/owned-runs.ts";
 import { readRunArtifact } from "@/infrastructure/r2/run-artifacts.ts";
@@ -62,7 +62,7 @@ import { directBrowserApiPath, webBrowserApiPath } from "@tailos/core/auth";
 import { createAccountProfileRoutes } from "@/presentation/http/handlers/account/profile.ts";
 import { readAccountProfile } from "@/infrastructure/d1/account.ts";
 
-const operatorAuth = createOperatorAuth(getOperatorSession);
+const operatorAuth = createOperatorAuth(getLoginSession);
 
 function githubApp(env: Bindings) {
   if (!env.TAILOS_GH_APP_ID || !env.TAILOS_GH_APP_PRIVATE_KEY)
@@ -113,20 +113,19 @@ const { sessionRoutes, userSessionRoutes, projectSessionRoutes } =
 const triggerRoutes = createTriggerRoutes(
   runStarter,
   (env) => (input) => admitTrigger(env.DB, input),
-  findOperatorUserId,
+  (env) => findOnlyGithubUser(env.DB),
 );
 
 const githubWebhook = createGithubWebhook(
   runStarter,
   (env) => (input) => admitIssueMessage(env.DB, input),
-  findOperatorUserId,
   validSignature,
   (env) => d1Projects(env.DB).list(),
   (env, event) => recordTriggerDecision(env.DB, event),
   deliverIssueNotifications,
   (env, id) => d1Routines(env.DB).candidates(id),
-  (env, source, delivery, owner, diagnostics) =>
-    replayIssueDelivery(env.DB, source, delivery, owner, diagnostics),
+  (env, source, delivery, scope, diagnostics) =>
+    replayIssueDelivery(env.DB, source, delivery, scope, diagnostics),
   async (env, scope) =>
     (await latestCommentSession(env.DB, scope))?.routineId ?? null,
   (env, guidance) => queueIssueGuidance(env.DB, guidance),

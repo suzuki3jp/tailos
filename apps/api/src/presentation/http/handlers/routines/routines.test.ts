@@ -9,7 +9,7 @@ import {
   createTestOperator,
   testLoginBindings,
 } from "@/infrastructure/auth/testing.ts";
-import { getOperatorSession } from "@/infrastructure/auth/login.ts";
+import { getLoginSession } from "@/infrastructure/auth/login.ts";
 import { createOperatorAuth } from "@/presentation/http/middlewares/operator.ts";
 import type { Bindings } from "@/bindings.ts";
 test("Routine API authenticates ownership and Origin, permits unverified disabled saves, and verifies activation", async (t) => {
@@ -32,7 +32,7 @@ test("Routine API authenticates ownership and Origin, permits unverified disable
     createRoutineRoutes(
       (env) => d1Routines(env.DB),
       () => connected,
-      createOperatorAuth(getOperatorSession),
+      createOperatorAuth(getLoginSession),
     ),
   );
   const path = `/projects/${project.project.id}/routines`;

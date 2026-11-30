@@ -134,7 +134,7 @@ if (tables.length) {
     rows[0].count &&
     (!/^\d+$/.test(appId) ||
       !runtimeSecrets.every((name) => Boolean(secrets[name])) ||
-      !login.vars.TAILOS_OPERATOR_GITHUB_ID)
+      !login.vars.TAILOS_GITHUB_OAUTH_CLIENT_ID)
   )
     throw new Error(
       "GitHub projects require GitHub login, TAILOS_GH_APP_ID, GitHub App secrets, and CREDENTIAL_ENCRYPTION_KEY.",
@@ -183,21 +183,6 @@ try {
     deploy.push("--secrets-file", secretPath);
   }
   wrangler(["d1", "migrations", "apply", "DB", "--remote", "--config", path]);
-  // Assign only legacy rows. Never transfer projects when the configured
-  // operator changes. The numeric GitHub ID is validated by readLoginConfig.
-  const githubId = login.vars.TAILOS_OPERATOR_GITHUB_ID;
-  if (githubId) {
-    wrangler([
-      "d1",
-      "execute",
-      "DB",
-      "--remote",
-      "--command",
-      `UPDATE projects SET owner_id = (SELECT user_id FROM auth_accounts WHERE provider_id = 'github' AND account_id = '${githubId}') WHERE owner_id IS NULL`,
-      "--config",
-      path,
-    ]);
-  }
   const unowned = await projectRows(
     "SELECT count(*) AS count FROM projects WHERE owner_id IS NULL",
   );
@@ -207,15 +192,10 @@ try {
     unowned[0].count < 0
   )
     throw new Error("D1 returned an invalid unassigned Project count.");
-  if (unowned[0].count !== 0) {
-    if (!githubId)
-      throw new Error(
-        "Legacy Projects require GitHub login configuration, including TAILOS_OPERATOR_GITHUB_ID, before ownership can be assigned. Configure GitHub login and retry.",
-      );
+  if (unowned[0].count !== 0)
     throw new Error(
-      "Legacy Projects require the configured operator to log in before ownership can be assigned. Log in using the existing deployment and retry.",
+      "Assign the remaining legacy Projects to their verified Tailos owner before deploying. See docs/deploy.md.",
     );
-  }
   wrangler([...deploy, "--config", path]);
 } finally {
   try {

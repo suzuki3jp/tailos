@@ -52,10 +52,9 @@ GitHub の [Settings → Developer settings → OAuth Apps](https://github.com/s
 | --- | --- |
 | `TAILOS_GITHUB_OAUTH_CLIENT_ID` | ローカル用 OAuth App の Client ID |
 | `TAILOS_GITHUB_OAUTH_CLIENT_SECRET` | 同じ OAuth App の Client Secret |
-| `TAILOS_OPERATOR_GITHUB_ID` | `gh api user --jq .id` で取得する自分の数値 ID |
 | `BETTER_AUTH_SECRET` | `openssl rand -base64 32` で生成するローカル用の鍵 |
 
-ログインを許可するのは `TAILOS_OPERATOR_GITHUB_ID` に指定した GitHub アカウント。OAuth App は、リポジトリ操作用の GitHub App とは別の設定になる。
+ローカルでは GitHub OAuth またはシード済みセッションを使う。本番と PR Preview では GitHub ログインの前に Cloudflare Access の認証を通る。ログイン用 OAuth App とリポジトリ操作用 GitHub App はそれぞれ設定する。
 
 ## 起動
 

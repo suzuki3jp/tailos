@@ -39,6 +39,20 @@ jobs:
           else
             echo "::notice::Skipped deployment: main is at $current_sha, CI tested $TESTED_SHA"
           fi
+      - uses: actions/checkout@v7
+        if: steps.check.outputs.deploy == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        if: steps.check.outputs.deploy == 'true'
+        with:
+          node-version: 22
+      - name: Verify Cloudflare Access before deploying
+        if: steps.check.outputs.deploy == 'true'
+        env:
+          TAILOS_ACCESS_TEAM_DOMAIN: ${{ vars.TAILOS_ACCESS_TEAM_DOMAIN }}
+        run: node tools/check-production-web.mjs access
 
   api:
     name: Deploy API and Runner
@@ -73,7 +87,6 @@ jobs:
           TAILOS_GH_WEBHOOK_SECRET: ${{ secrets.TAILOS_GH_WEBHOOK_SECRET }}
           CREDENTIAL_ENCRYPTION_KEY: ${{ secrets.CREDENTIAL_ENCRYPTION_KEY }}
           TAILOS_GITHUB_OAUTH_CLIENT_ID: ${{ vars.TAILOS_GITHUB_OAUTH_CLIENT_ID }}
-          TAILOS_OPERATOR_GITHUB_ID: ${{ vars.TAILOS_OPERATOR_GITHUB_ID }}
           TAILOS_GITHUB_OAUTH_CLIENT_SECRET: ${{ secrets.TAILOS_GITHUB_OAUTH_CLIENT_SECRET }}
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
       - name: Verify the deployed Worker
@@ -120,18 +133,16 @@ jobs:
           fi
       - name: Deploy Web to Cloudflare
         if: steps.revision.outputs.deploy == 'true'
-        run: pnpm --filter @tailos/web exec wrangler deploy
+        run: |
+          test -n "$TAILOS_ACCESS_AUD"
+          pnpm --filter @tailos/web exec wrangler deploy \
+            --var "TAILOS_ACCESS_TEAM_DOMAIN:$TAILOS_ACCESS_TEAM_DOMAIN" \
+            --var "TAILOS_ACCESS_AUD:$TAILOS_ACCESS_AUD"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TAILOS_ACCESS_TEAM_DOMAIN: ${{ vars.TAILOS_ACCESS_TEAM_DOMAIN }}
+          TAILOS_ACCESS_AUD: ${{ vars.TAILOS_ACCESS_AUD }}
       - name: Verify the deployed Web Worker
         if: steps.revision.outputs.deploy == 'true'
-        run: |
-          for attempt in {1..12}; do
-            if curl --fail --silent --show-error --max-time 8 https://tailos.app/health |
-              jq -e '.status == "ok" and .service == "tailos-web"'; then
-              exit 0
-            fi
-            sleep 10
-          done
-          exit 1
+        run: node tools/check-production-web.mjs health

@@ -28,7 +28,7 @@ OAuth の自動ログインは実装していない。このエンドポイン�
 
 サーバーは D1 の `mcp_keys` に SHA-256、所有者、期限、失効状態と表示用のメタデータだけを保存する。平文は発行応答だけに含め、一覧やブラウザの永続ストレージには保存しない。キーの管理 API は Web の運用者ログインと Origin の検証で保護し、MCP のキーでは別のキーを発行・失効できない。
 
-毎リクエストでキーの所有者と現在の GitHub 運用者との対応も照合する。運用者を切り替えても、旧キーに新運用者の権限を移さない。権限は所有する Session・Run と、Web で同じ運用者が閲覧できる diagnostics の read のみ。所有者未確定の受付 Trace も既存の diagnostics の運用者権限に従う。
+毎リクエストでキーの所有者の GitHub 連携とキーの有効期限・失効状態を照合する。権限はその所有者の Session・Run と、Web で同じアカウントが閲覧できる diagnostics の読み取りに限定する。所有者未確定の受付 Trace は GitHub 連携ユーザーが一人の場合にそのユーザーが閲覧できる。Web への入場は Cloudflare Access、発行済み MCP キーの失効は Tailos の **MCP 接続** で管理する。
 
 以前の CLI と `TAILOS_MCP_READ_KEY_CONFIG` / `TAILOS_MCP_ENABLED` による設定は廃止した。旧 Secret のキーは認証に使われないため、Web でキーを発行し直す。新機能のデプロイでは migration `0005` がキーのテーブルを作成する。
 

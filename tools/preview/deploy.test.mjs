@@ -35,7 +35,11 @@ assert.equal(secrets.TAILOS_GH_APP_PRIVATE_KEY, api ? ${JSON.stringify(appKey)} 
 assert.equal(config.workers_dev, false);
 assert.equal(config.preview_urls, api);
 if (api) assert.equal(config.previews.vars.TAILOS_WEB_ORIGIN, "${web}");
-else assert.equal(config.previews.vars.TAILOS_PREVIEW_API_ORIGIN, "${upstream}");
+else {
+  assert.equal(config.previews.vars.TAILOS_PREVIEW_API_ORIGIN, "${upstream}");
+  assert.equal(config.previews.vars.TAILOS_ACCESS_TEAM_DOMAIN, "tailos.cloudflareaccess.com");
+  assert.equal(config.previews.vars.TAILOS_ACCESS_AUD, "test-preview-aud");
+}
 const preview = {
   type: "preview", version: 1,
   worker_name: api ? "tailos-preview-api" : "tailos-preview-web",
@@ -73,18 +77,19 @@ globalThis.fetch = async (input, options) => {
     return ok({ success: true, result: { name } });
   }
   if (url.origin === "${upstream}") {
-    assert.equal(url.pathname, "/health");
     assert.ok(options.headers["X-Tailos-Preview-Proxy"]);
-    return ok({ status: "ok", service: "tailos-api" });
+    if (url.pathname === "/health") return ok({ status: "ok", service: "tailos-api" });
+    if (url.pathname === "/api/v1/account") return new Response(null, { status: 401 });
+    assert.equal(url.pathname, "/api/v1/auth/login");
+    assert.equal(options.method, "POST");
+    const redirect = new URL("https://github.com/login/oauth/authorize");
+    redirect.searchParams.set("redirect_uri", "${web}/api/v1/auth/callback/github");
+    return Response.redirect(redirect, 303);
   }
   assert.equal(url.origin, "${web}");
-  if (url.pathname === "/health") return ok({ status: "ok", service: "tailos-web" });
-  if (url.pathname === "/api/v1/account") return new Response(null, { status: 401 });
-  assert.equal(url.pathname, "/api/v1/auth/login");
-  assert.equal(options.method, "POST");
-  const redirect = new URL("https://github.com/login/oauth/authorize");
-  redirect.searchParams.set("redirect_uri", "${web}/api/v1/auth/callback/github");
-  return Response.redirect(redirect, 303);
+  assert.equal(options.headers, undefined);
+  assert.equal(options.redirect, "manual");
+  return Response.redirect("https://tailos.cloudflareaccess.com/cdn-cgi/access/login/pr-123.preview.tailos.app", 302);
 };
 `,
   );
@@ -100,7 +105,8 @@ globalThis.fetch = async (input, options) => {
         TAILOS_PREVIEW_D1_DATABASE_ID: "12345678-1234-1234-1234-123456789abc",
         TAILOS_GITHUB_OAUTH_CLIENT_ID: "test-client",
         TAILOS_GITHUB_OAUTH_CLIENT_SECRET: "test-client-secret",
-        TAILOS_OPERATOR_GITHUB_ID: "123",
+        TAILOS_ACCESS_TEAM_DOMAIN: "tailos.cloudflareaccess.com",
+        TAILOS_ACCESS_AUD: "test-preview-aud",
         BETTER_AUTH_SECRET: "x".repeat(32),
         TAILOS_PREVIEW_GH_APP_ID: appId ?? "",
         TAILOS_PREVIEW_GH_APP_PRIVATE_KEY: appKey ?? "",

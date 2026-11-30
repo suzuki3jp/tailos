@@ -1,8 +1,8 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, exists, gt, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { McpKeyStore } from "@/application/auth/mcp-key.ts";
-import { mcpKeys } from "@/infrastructure/d1/schema.ts";
+import { authAccounts, mcpKeys } from "@/infrastructure/d1/schema.ts";
 
 export function d1McpKeys(database: D1Database): McpKeyStore {
   const db = drizzle(database);
@@ -57,6 +57,17 @@ export function d1McpKeys(database: D1Database): McpKeyStore {
             eq(mcpKeys.sha256, sha256),
             isNull(mcpKeys.revokedAt),
             gt(mcpKeys.expiresAt, now),
+            exists(
+              db
+                .select({ id: authAccounts.id })
+                .from(authAccounts)
+                .where(
+                  and(
+                    eq(authAccounts.userId, mcpKeys.ownerId),
+                    eq(authAccounts.providerId, "github"),
+                  ),
+                ),
+            ),
           ),
         )
         .limit(1);

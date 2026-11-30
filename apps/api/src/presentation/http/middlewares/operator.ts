@@ -8,7 +8,7 @@ export type OperatorEnv = {
 };
 
 export function createOperatorAuth(
-  getOperatorSession: (
+  getLoginSession: (
     env: Bindings,
     headers: Headers,
   ) => Promise<{ user: { id: string }; session?: { id: string } } | null>,
@@ -27,7 +27,7 @@ export function createOperatorAuth(
 
     if (c.req.method === "POST" && c.req.header("Origin") !== webOrigin)
       return c.json({ error: "forbidden" as const }, 403);
-    const session = await getOperatorSession(c.env, c.req.raw.headers);
+    const session = await getLoginSession(c.env, c.req.raw.headers);
     if (!session) return c.json({ error: "unauthorized" as const }, 401);
     c.set("operatorUserId", session.user.id);
     c.set("operatorSessionId", session.session?.id);

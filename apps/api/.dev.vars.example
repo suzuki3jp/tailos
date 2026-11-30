@@ -12,6 +12,3 @@ BETTER_AUTH_SECRET=""
 # Authorization callback URL: http://localhost:8787/v1/auth/callback/github
 TAILOS_GITHUB_OAUTH_CLIENT_ID=""
 TAILOS_GITHUB_OAUTH_CLIENT_SECRET=""
-
-# Numeric GitHub user ID, obtained with: gh api user --jq .id
-TAILOS_OPERATOR_GITHUB_ID=""

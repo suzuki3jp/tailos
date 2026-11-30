@@ -4,7 +4,10 @@ import { createTestDb, createTestBindings } from "./testing.ts";
 import { d1Projects } from "./projects.ts";
 import { d1Routines, replayIssueDelivery } from "./routines.ts";
 import { admitIssueMessage } from "./session-inbox.ts";
-import { dispatchIssueEvent } from "@/application/routines/dispatch-issue.ts";
+import {
+  dispatchIssueEvent,
+  type IssueReplayScope,
+} from "@/application/routines/dispatch-issue.ts";
 import type { IssueMessage } from "@/application/triggers/admit-trigger.ts";
 import {
   commentTrigger,
@@ -281,8 +284,8 @@ test("label dispatch isolates matching Routines, snapshots options, replays afte
   const deps = {
     projects: () => projects.list(),
     routines: (id: string) => store.candidates(id),
-    replay: (id: string, ownerId: string) =>
-      replayIssueDelivery(db, "github.issue-label", id, ownerId),
+    replay: (id: string, scope: IssueReplayScope) =>
+      replayIssueDelivery(db, "github.issue-label", id, scope),
     admit: (input: IssueMessage) => admitIssueMessage(db, input),
     latestCommentSession: async () => null,
     guide: async () => {},
@@ -291,7 +294,6 @@ test("label dispatch isolates matching Routines, snapshots options, replays afte
     dispatchIssueEvent(
       {
         event: { kind: "label", data: { ...event, sender: { login: actor } } },
-        ownerId: owner,
         deliveryId,
       },
       deps,
@@ -333,6 +335,13 @@ test("label dispatch isolates matching Routines, snapshots options, replays afte
   const replayed = await send("one");
   expect(replayed.results).toEqual(accepted.results);
   expect(replayed.started).toEqual([]);
+  expect(
+    await replayIssueDelivery(db, "github.issue-label", "one", {
+      installationId: settings.installationId + 1,
+      repositoryId: settings.repositoryId,
+      issueNumber: event.issue.number,
+    }),
+  ).toEqual([]);
 });
 test("a Routine disabled while a message arrives adds neither a message nor a Turn", async (t) => {
   const db = await createTestDb(t);
@@ -343,8 +352,8 @@ test("a Routine disabled while a message arrives adds neither a message nor a Tu
   const deps = {
     projects: () => projects.list(),
     routines: (id: string) => store.candidates(id),
-    replay: (id: string, ownerId: string) =>
-      replayIssueDelivery(db, "github.issue-label", id, ownerId),
+    replay: (id: string, scope: IssueReplayScope) =>
+      replayIssueDelivery(db, "github.issue-label", id, scope),
     admit: (input: IssueMessage) => admitIssueMessage(db, input),
     latestCommentSession: async () => null,
     guide: async () => {},
@@ -352,7 +361,6 @@ test("a Routine disabled while a message arrives adds neither a message nor a Tu
   await dispatchIssueEvent(
     {
       event: { kind: "label", data: event },
-      ownerId: owner,
       deliveryId: "first",
     },
     deps,
@@ -361,7 +369,6 @@ test("a Routine disabled while a message arrives adds neither a message nor a Tu
   const result = await dispatchIssueEvent(
     {
       event: { kind: "label", data: event },
-      ownerId: owner,
       deliveryId: "racing",
     },
     {
@@ -400,8 +407,8 @@ test("partial failure can be retried without restarting accepted work and evalua
   const deps = {
     projects: () => projects.list(),
     routines: (id: string) => store.candidates(id),
-    replay: (id: string, ownerId: string) =>
-      replayIssueDelivery(db, "github.issue-label", id, ownerId),
+    replay: (id: string, scope: IssueReplayScope) =>
+      replayIssueDelivery(db, "github.issue-label", id, scope),
     admit: (input: IssueMessage) =>
       input.routineId === b.id && fail
         ? Promise.reject(new Error("storage"))
@@ -411,7 +418,6 @@ test("partial failure can be retried without restarting accepted work and evalua
   };
   const input = {
     event: { kind: "label" as const, data: event },
-    ownerId: owner,
     deliveryId: "delivery",
   };
   const partial = await dispatchIssueEvent(input, deps);

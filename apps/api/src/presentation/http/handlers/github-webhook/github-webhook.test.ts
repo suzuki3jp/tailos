@@ -39,6 +39,7 @@ test("runs plan comments as the plan Routine's Session and rejects ineligible co
     TAILOS_GH_APP_ID: "100",
     TAILOS_GH_APP_PRIVATE_KEY: "unused",
   };
+  await createTestOperator(env, "456", "other@example.test");
   const owner = await createTestOperator(env);
   const project = await d1Projects(db).create(
     {
@@ -281,7 +282,6 @@ test.for([false, true])(
     const webhook = createGithubWebhook(
       () => schedule,
       (env) => (input) => admitIssueMessage(env.DB, input),
-      async () => owner,
       async () => true,
       (env) => d1Projects(env.DB).list(),
       recordDecision,

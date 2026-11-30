@@ -108,14 +108,12 @@ async function fixture(t: TestContext, kind: Kind, change: Change) {
       await race();
       return admitIssueMessage(env.DB, input);
     },
-    async () => "00000000-0000-4000-8000-000000000001",
     async () => true,
     read,
     diagnostic,
     async () => {},
     (env, id) => d1Routines(env.DB).candidates(id),
-    (env, source, id, ownerId) =>
-      replayIssueDelivery(env.DB, source, id, ownerId),
+    (env, source, id, scope) => replayIssueDelivery(env.DB, source, id, scope),
     async (env, scope) =>
       (await latestCommentSession(env.DB, scope))?.routineId ?? null,
   );

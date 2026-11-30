@@ -13,12 +13,13 @@ export function testLoginBindings(DB: Bindings["DB"]) {
     BETTER_AUTH_SECRET: "test-only-47-characters-of-random-looking-value",
     TAILOS_GITHUB_OAUTH_CLIENT_ID: "test-client",
     TAILOS_GITHUB_OAUTH_CLIENT_SECRET: "test-secret",
-    TAILOS_OPERATOR_GITHUB_ID: "123",
   };
 }
 
 export async function createTestOperator(
   env: ReturnType<typeof testLoginBindings>,
+  githubId = "123",
+  email = "operator@example.test",
 ) {
   const db = drizzle(env.DB);
   const id = crypto.randomUUID();
@@ -27,7 +28,7 @@ export async function createTestOperator(
     db.insert(users).values({
       id,
       name: "Operator",
-      email: "operator@example.test",
+      email,
       emailVerified: true,
       createdAt: now,
       updatedAt: now,
@@ -36,7 +37,7 @@ export async function createTestOperator(
       id: crypto.randomUUID(),
       userId: id,
       providerId: "github",
-      accountId: env.TAILOS_OPERATOR_GITHUB_ID,
+      accountId: githubId,
       createdAt: now,
       updatedAt: now,
     }),

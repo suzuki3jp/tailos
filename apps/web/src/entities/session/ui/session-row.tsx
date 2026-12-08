@@ -56,8 +56,9 @@ export function SessionRow({
             className="rounded-sm hover:underline"
             title={session.trigger.repository}
           >
-            Triggered by Issue #{session.trigger.number} ·{" "}
-            {session.trigger.repository}
+            Triggered by{" "}
+            {session.trigger.kind === "github.pull-request" ? "PR" : "Issue"} #
+            {session.trigger.number} · {session.trigger.repository}
           </Link>
         )}
         <time

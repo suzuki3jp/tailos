@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { agentEngines, supportsSelection } from "@tailos/core/models";
 import type { AgentConnected } from "@/application/auth/agent-connection.ts";
-import { promptText } from "@tailos/core/runner";
+import { promptText, pullRequestTriggerTypes } from "@tailos/core/runner";
 import { allowedActors, projectName } from "@/application/projects/settings.ts";
 
 export const implementationPrompt =
@@ -48,6 +48,10 @@ export const commentTrigger = v.strictObject({
   type: v.literal("github.issue-comment"),
   command: v.literal("plan"),
 });
+const pullRequestTrigger = v.strictObject({
+  version: v.literal(1),
+  type: v.picklist(pullRequestTriggerTypes),
+});
 const option = v.pipe(
   v.string(),
   v.trim(),
@@ -57,7 +61,11 @@ const option = v.pipe(
 export const routineSettings = v.strictObject({
   name: projectName,
   enabled: v.optional(v.boolean(), false),
-  trigger: v.variant("type", [labelTrigger, commentTrigger]),
+  trigger: v.variant("type", [
+    labelTrigger,
+    commentTrigger,
+    pullRequestTrigger,
+  ]),
   allowedActors,
   prompt: promptText,
   engine: v.picklist(agentEngines),

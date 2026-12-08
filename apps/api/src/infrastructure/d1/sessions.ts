@@ -17,7 +17,7 @@ import * as v from "valibot";
 import { timelineSnapshotFields, readTimelineSnapshot } from "./timeline.ts";
 
 const triggerSchema = v.object({
-  kind: v.literal("github.issue"),
+  kind: v.picklist(["github.issue", "github.pull-request"]),
   repository: v.pipe(v.string(), v.regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)),
   number: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
 });
@@ -25,9 +25,11 @@ const triggerSchema = v.object({
 function readTrigger(json: string | null) {
   try {
     const trigger = v.parse(triggerSchema, JSON.parse(json ?? "null"));
+    const collection =
+      trigger.kind === "github.pull-request" ? "pull" : "issues";
     return {
       ...trigger,
-      url: `https://github.com/${trigger.repository}/issues/${trigger.number}`,
+      url: `https://github.com/${trigger.repository}/${collection}/${trigger.number}`,
     };
   } catch {
     return null;

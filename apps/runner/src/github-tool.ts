@@ -71,6 +71,7 @@ export function createGitHubReader(
   http: typeof fetch,
   sourceNumber?: number,
   sourceContentHash?: string,
+  sourceKind: (typeof kinds)[number] = "issue",
 ) {
   let source: v.InferOutput<typeof itemSchema> | undefined;
   let pendingSource: Promise<v.InferOutput<typeof itemSchema>> | undefined;
@@ -99,7 +100,7 @@ export function createGitHubReader(
 
       try {
         signal.throwIfAborted();
-        const isSource = kind === "issue" && number === sourceNumber;
+        const isSource = kind === sourceKind && number === sourceNumber;
         let item = isSource ? source : undefined;
         const load = async () => {
           const response = await http(url, {

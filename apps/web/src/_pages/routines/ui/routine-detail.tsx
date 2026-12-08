@@ -48,7 +48,7 @@ function TriggerItem({
         {repository ? `GitHub ${repository}` : "GitHub"}
       </p>
       <p className="pl-8 text-caption text-muted-foreground">
-        Issue on: {triggerEvent(trigger)}{" "}
+        {triggerEvent(trigger)}{" "}
         <code className="font-mono leading-none">
           {triggerCondition(trigger)}
         </code>

@@ -458,7 +458,7 @@ async function runTurns(
   gitDir?: string,
 ) {
   if (job.githubContext && !job.checkout)
-    throw new Error("GitHub issue context requires a repository checkout");
+    throw new Error("GitHub context requires a repository checkout");
   // Every repository Turn may change its work: what it does is up to its
   // prompt.
   const writable = !!job.checkout;
@@ -469,6 +469,7 @@ async function runTurns(
         http,
         job.githubContext?.number,
         job.githubContext?.contentHash,
+        job.githubContext?.kind,
       )
     : undefined;
   const sensitive = new Set([job.access.token]);
@@ -688,7 +689,11 @@ async function runTurns(
     if (outcome.subtype !== "success" || outcome.is_error)
       throw new Error("Claude Code turn failed");
     if (githubReader && !githubReader.isSourceRead())
-      throw new Error("The assigned GitHub issue was not read completely");
+      throw new Error(
+        job.githubContext?.kind === "pull_request"
+          ? "The assigned GitHub pull request was not read completely"
+          : "The assigned GitHub issue was not read completely",
+      );
     if (!outputSchema) {
       if (outcome.result === undefined)
         throw new Error("Claude Code returned no answer");

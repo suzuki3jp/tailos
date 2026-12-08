@@ -13,16 +13,25 @@ export function modelLabel({
 const triggerEvents = {
   "github.issue-label": "labeled",
   "github.issue-comment": "commented",
+  "github.pr-opened": "opened",
+  "github.pr-updated": "updated",
+  "github.pr-commented": "commented",
 } satisfies Record<Routine["trigger"]["type"], string>;
 
 /** The GitHub event that starts the Routine, as in "Issue on Labeled". */
 export function triggerEvent(trigger: Routine["trigger"]) {
-  return triggerEvents[trigger.type];
+  const item =
+    trigger.type === "github.issue-label" ||
+    trigger.type === "github.issue-comment"
+      ? "Issue"
+      : "PR";
+  return `${item} on ${triggerEvents[trigger.type]}`;
 }
 
 /** What narrows the event: the label, or the comment command. */
 export function triggerCondition(trigger: Routine["trigger"]) {
-  return trigger.type === "github.issue-label"
-    ? trigger.label
-    : `@tailos ${trigger.command}`;
+  if (trigger.type === "github.issue-label") return trigger.label;
+  if (trigger.type === "github.issue-comment")
+    return `@tailos ${trigger.command}`;
+  return undefined;
 }

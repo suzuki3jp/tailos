@@ -25,8 +25,7 @@ function RoutineItem({ routine }: { routine: Routine }) {
           className="size-0.75 rounded-xs bg-muted-foreground"
         />
         <span>
-          Issue on{" "}
-          <span className="capitalize">{triggerEvent(routine.trigger)}</span>
+          <span>{triggerEvent(routine.trigger)}</span>
         </span>
       </span>
     </Link>

@@ -293,7 +293,7 @@ async function runTurn(
   const rpc = new CodexRpc(child);
   if (job.githubContext && !job.checkout) {
     rpc.close();
-    throw new Error("GitHub issue context requires a repository checkout");
+    throw new Error("GitHub context requires a repository checkout");
   }
   const githubReader = job.checkout
     ? createGitHubReader(
@@ -302,6 +302,7 @@ async function runTurn(
         http,
         job.githubContext?.number,
         job.githubContext?.contentHash,
+        job.githubContext?.kind,
       )
     : undefined;
   const abort = () => rpc.close();
@@ -619,7 +620,9 @@ async function runTurn(
           if (failure) throw failure;
           if (githubReader && !githubReader.isSourceRead())
             throw new Error(
-              "The assigned GitHub issue was not read completely",
+              job.githubContext?.kind === "pull_request"
+                ? "The assigned GitHub pull request was not read completely"
+                : "The assigned GitHub issue was not read completely",
             );
           return reply;
         } finally {

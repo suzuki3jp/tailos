@@ -253,3 +253,144 @@ test("a Claude Routine starts its Turn on the owner's Claude connection", async 
     effort: "xhigh",
   });
 });
+
+test.for([
+  ["github.pr-opened", "pull_request", "opened"],
+  ["github.pr-updated", "pull_request", "synchronize"],
+  ["github.pr-commented", "issue_comment", "created"],
+] as const)(
+  "signed %s webhook starts only the matching PR Routine",
+  async ([type, header, action], t) => {
+    const db = await createTestDb(t);
+    const login = testLoginBindings(db);
+    const owner = await createTestOperator(login);
+    const { project } = await d1Projects(db).create(
+      {
+        name: "Project",
+        repository: "owner/private",
+        repositoryId: 42,
+        installationId: 19,
+        maxRunMinutes: 3,
+      },
+      owner.id,
+    );
+    const routine = await d1Routines(db).save(owner.id, project.id, {
+      name: "Review",
+      enabled: true,
+      engine: "codex",
+      prompt: "Review the pull request.",
+      trigger: { version: 1, type },
+      allowedActors: ["reviewer", "robot"],
+    });
+    await d1Routines(db).save(owner.id, project.id, {
+      name: "Other event",
+      enabled: true,
+      engine: "codex",
+      prompt: "Review the pull request.",
+      trigger: {
+        version: 1,
+        type:
+          type === "github.pr-opened"
+            ? "github.pr-updated"
+            : "github.pr-opened",
+      },
+      allowedActors: ["reviewer"],
+    });
+    const schedule = vi.fn(async () => {});
+    const env = {
+      ...login,
+      RUNNER: { getByName: () => ({ schedule }) },
+      TAILOS_GH_WEBHOOK_SECRET: "test-secret",
+      TAILOS_GH_APP_ID: "100",
+      TAILOS_GH_APP_PRIVATE_KEY: "unused",
+    };
+    const pull = { number: 8, title: "PR", state: "open" };
+    const sender = { login: "reviewer", type: "User" };
+    const comment = {
+      id: 50,
+      body: "Please check the API.",
+      html_url: "https://github.com/owner/private/pull/8#issuecomment-50",
+      user: sender,
+    };
+    const event = {
+      action,
+      repository: {
+        id: 42,
+        full_name: "owner/private",
+        default_branch: "main",
+      },
+      installation: { id: 19 },
+      sender,
+      ...(header === "pull_request"
+        ? { pull_request: pull }
+        : { issue: { ...pull, body: null, pull_request: {} }, comment }),
+    };
+    const send = (payload: object, delivery: string) => {
+      const body = JSON.stringify(payload);
+      return app.request(
+        "https://tailos.example/webhooks/github",
+        {
+          method: "POST",
+          body,
+          headers: {
+            "X-GitHub-Event": header,
+            "X-GitHub-Delivery": delivery,
+            "X-Hub-Signature-256":
+              "sha256=" +
+              createHmac("sha256", env.TAILOS_GH_WEBHOOK_SECRET)
+                .update(body)
+                .digest("hex"),
+          },
+        },
+        env,
+        { waitUntil: () => {}, passThroughOnException: () => {}, props: {} },
+      );
+    };
+    expect((await send({ ...event, action: "edited" }, "edited")).status).toBe(
+      204,
+    );
+    const bot = { login: "robot", type: "Bot" };
+    expect(
+      (
+        await send(
+          { ...event, sender: bot, comment: { ...comment, user: bot } },
+          "bot",
+        )
+      ).status,
+    ).toBe(204);
+    const stranger = { login: "stranger", type: "User" };
+    expect(
+      (
+        await send(
+          {
+            ...event,
+            sender: stranger,
+            comment: { ...comment, user: stranger },
+          },
+          "stranger",
+        )
+      ).status,
+    ).toBe(204);
+    const response = await send(event, "one");
+    expect(response.status).toBe(202);
+    const result = await response.json();
+    expect(result).toMatchObject({
+      results: [{ routineId: routine?.id, disposition: "started" }],
+    });
+    expect(await (await send(event, "one")).json()).toEqual(result);
+    if (header === "issue_comment")
+      expect(await (await send(event, "same-comment")).json()).toEqual(result);
+    expect(schedule).toHaveBeenCalledTimes(1);
+    const run = await db
+      .prepare("SELECT execution_context FROM runs")
+      .first<string>("execution_context");
+    expect(JSON.parse(run ?? "null")).toMatchObject({
+      trigger: { kind: "github.pull-request", pullRequestNumber: 8 },
+    });
+    expect(
+      await db
+        .prepare("SELECT count(*) AS n FROM issue_notifications")
+        .first("n"),
+    ).toBe(0);
+  },
+);

@@ -128,7 +128,7 @@ GitHub の **Settings → Developer settings → OAuth Apps** でログイン専
 
 ## GitHub App
 
-対象リポジトリに App をインストールし、Repository permissions を **Issues: Read and write**、**Contents: Read and write**、**Pull requests: Read and write** に設定する。Webhook URL は `https://api.tailos.app/webhooks/github` とし、`Issues` と `Issue comment` イベントを購読する。
+対象リポジトリに App をインストールし、Repository permissions を **Issues: Read and write**、**Contents: Read and write**、**Pull requests: Read and write** に設定する。Webhook URL は `https://api.tailos.app/webhooks/github` とし、`Issues`、`Issue comment`、`Pull request` イベントを購読する。PR レビュー用 Routine では、PR の作成、コミット更新、新しい会話コメントを起動条件に選べる。各 Routine に許可ユーザーを設定する。
 
 既存インストールでは App 設定の権限変更後、GitHub のインストール設定で追加権限のリクエストを確認して承認する。未承認の間は通知が permission 状態で停止するため、承認後に該当する `issue_notifications` の `error_category` を NULL、`next_attempt_at` を 0 に戻して再送する。通知用の書き込みトークンは API Worker 内だけで使用し、使用後に失効させる。
 

@@ -36,6 +36,17 @@ export const commentPayload = v.object({
   }),
 });
 
+const pullRequestPayload = v.object({
+  repository: labelPayload.entries.repository,
+  installation: labelPayload.entries.installation,
+  sender: commentPayload.entries.sender,
+  pull_request: v.object({
+    number: id,
+    title: v.string(),
+    state: v.string(),
+  }),
+});
+
 // Only an explicit command at the beginning of a new comment is executable.
 // Indentation, blockquotes and fenced examples are not commands. A comment
 // naming a command word starts its Routine; any other continues a Session.
@@ -50,10 +61,31 @@ export function parseGithubEvent(
   eventType: string | undefined,
   event: unknown,
 ) {
-  if (eventType !== "issues" && eventType !== "issue_comment")
+  if (
+    eventType !== "issues" &&
+    eventType !== "issue_comment" &&
+    eventType !== "pull_request"
+  )
     return { kind: "ignored", reason: "event_type" } as const;
   if (!event || typeof event !== "object" || !("action" in event))
     return { kind: "invalid" } as const;
+  if (eventType === "pull_request") {
+    if (event.action !== "opened" && event.action !== "synchronize")
+      return { kind: "ignored", reason: "action" } as const;
+    const parsed = v.safeParse(pullRequestPayload, event);
+    if (!parsed.success) return { kind: "invalid" } as const;
+    const { pull_request: issue, ...data } = parsed.output;
+    const source =
+      event.action === "opened" ? "github.pr-opened" : "github.pr-updated";
+    if (data.sender.type === "Bot")
+      return { kind: "ignored", reason: "actor", source } as const;
+    return {
+      kind: "pull-request",
+      source,
+      data: { ...data, issue },
+      commentId: undefined,
+    } as const;
+  }
   const comment = eventType === "issue_comment";
   if (event.action !== (comment ? "created" : "labeled"))
     return { kind: "ignored", reason: "action" } as const;
@@ -61,18 +93,40 @@ export function parseGithubEvent(
     const parsed = v.safeParse(commentPayload, event);
     if (!parsed.success) return { kind: "invalid" } as const;
     const data = parsed.output;
+    const pullRequest = Boolean(data.issue.pull_request);
     const command = issueCommand(data.comment.body);
-    if (!command) return { kind: "ignored", reason: "command" } as const;
+    if (!pullRequest && !command)
+      return { kind: "ignored", reason: "command" } as const;
     if (
       data.sender.type === "Bot" ||
       data.comment.user.type === "Bot" ||
       data.sender.login.toLowerCase() !== data.comment.user.login.toLowerCase()
     )
-      return { kind: "ignored", reason: "actor" } as const;
-    return { kind: "comment", data, command } as const;
+      return {
+        kind: "ignored",
+        reason: "actor",
+        source: pullRequest ? "github.pr-commented" : "github.issue-comment",
+      } as const;
+    if (pullRequest)
+      return {
+        kind: "pull-request",
+        source: "github.pr-commented",
+        data,
+        commentId: data.comment.id,
+      } as const;
+    return command
+      ? ({
+          kind: "comment",
+          data,
+          command,
+        } as const)
+      : ({ kind: "ignored", reason: "command" } as const);
   }
   const parsed = v.safeParse(labelPayload, event);
   return parsed.success
-    ? ({ kind: "label", data: parsed.output } as const)
+    ? ({
+        kind: "label",
+        data: parsed.output,
+      } as const)
     : ({ kind: "invalid" } as const);
 }

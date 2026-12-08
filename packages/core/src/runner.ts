@@ -57,6 +57,12 @@ export const RepositoryTarget = v.strictObject({
   defaultBranch: branch,
 });
 
+export const pullRequestTriggerTypes = [
+  "github.pr-opened",
+  "github.pr-updated",
+  "github.pr-commented",
+] as const;
+
 const issueTrigger = {
   issueNumber: positiveId,
   issueContentHash: v.optional(sha256),
@@ -71,6 +77,10 @@ export const RunTrigger = v.variant("kind", [
   v.strictObject({
     kind: v.literal("github.issue-comment"),
     ...issueTrigger,
+  }),
+  v.strictObject({
+    kind: v.literal("github.pull-request"),
+    pullRequestNumber: positiveId,
   }),
   v.strictObject({ kind: v.literal("web.message") }),
 ]);
@@ -186,6 +196,11 @@ export type AgentExecutionContext = Exclude<
 /** The structured GitHub input sent to the Agent for a repository Run. */
 export function githubJobContext(context: ExecutionContext) {
   if (context.engine === "fake" || !context.repository) return undefined;
+  if (context.trigger?.kind === "github.pull-request")
+    return {
+      kind: "pull_request" as const,
+      number: context.trigger.pullRequestNumber,
+    };
   const issue = triggerIssue(context.trigger);
   if (!issue) return undefined;
   return {
@@ -220,7 +235,7 @@ export const CodexAccess = v.strictObject({
 const repositoryJob = {
   githubContext: v.optional(
     v.strictObject({
-      kind: v.literal("issue"),
+      kind: v.picklist(["issue", "pull_request"]),
       number: positiveId,
       contentHash: v.optional(sha256),
     }),

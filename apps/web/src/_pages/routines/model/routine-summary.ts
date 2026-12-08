@@ -18,14 +18,15 @@ const triggerEvents = {
   "github.pr-commented": "commented",
 } satisfies Record<Routine["trigger"]["type"], string>;
 
-/** The GitHub event that starts the Routine, as in "Issue on Labeled". */
 export function triggerEvent(trigger: Routine["trigger"]) {
-  const item =
-    trigger.type === "github.issue-label" ||
+  return triggerEvents[trigger.type];
+}
+
+export function triggerSubject(trigger: Routine["trigger"]) {
+  return trigger.type === "github.issue-label" ||
     trigger.type === "github.issue-comment"
-      ? "Issue"
-      : "PR";
-  return `${item} on ${triggerEvents[trigger.type]}`;
+    ? "Issue"
+    : "PR";
 }
 
 /** What narrows the event: the label, or the comment command. */

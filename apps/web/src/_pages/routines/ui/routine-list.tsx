@@ -7,7 +7,11 @@ import { pageRoutinesQueryOptions } from "../api/routines";
 import { routinePath } from "@/shared/lib/routine-path";
 import { RequestState } from "@/widgets/request-state";
 import { requestErrorStatus } from "@/shared/api";
-import { modelLabel, triggerEvent } from "../model/routine-summary";
+import {
+  modelLabel,
+  triggerEvent,
+  triggerSubject,
+} from "../model/routine-summary";
 
 function RoutineItem({ routine }: { routine: Routine }) {
   return (
@@ -25,7 +29,8 @@ function RoutineItem({ routine }: { routine: Routine }) {
           className="size-0.75 rounded-xs bg-muted-foreground"
         />
         <span>
-          <span>{triggerEvent(routine.trigger)}</span>
+          {triggerSubject(routine.trigger)} on{" "}
+          <span className="capitalize">{triggerEvent(routine.trigger)}</span>
         </span>
       </span>
     </Link>

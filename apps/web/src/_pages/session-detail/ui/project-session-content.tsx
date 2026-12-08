@@ -58,12 +58,6 @@ function sendFailure(error: unknown) {
   return "Try again.";
 }
 
-function composerStatus(error: unknown, working: boolean) {
-  if (error) return <>Your message wasn’t sent. {sendFailure(error)}</>;
-  if (working) return "The loop is working. You can send once it finishes.";
-  return undefined;
-}
-
 /**
  * Sends the next message of the Session, which continues with the settings
  * of its latest Turn. A working Session takes none.
@@ -109,7 +103,11 @@ function SessionComposer({
       pending={send.isPending}
       disabled={working}
       engine={engine}
-      status={composerStatus(send.isError ? send.error : undefined, working)}
+      status={
+        send.isError && send.error ? (
+          <>Your message wasn’t sent. {sendFailure(send.error)}</>
+        ) : undefined
+      }
     />
   );
 }

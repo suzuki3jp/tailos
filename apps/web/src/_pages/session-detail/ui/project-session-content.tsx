@@ -169,7 +169,7 @@ export function ProjectSessionContent({ projectId, sessionId }: Props) {
             48;
           if (pinned.current) setNewActivity(false);
         }}
-        className="min-h-0 flex-1 overflow-y-auto"
+        className="relative min-h-0 flex-1 overflow-y-auto"
       >
         <div className="mx-auto w-full max-w-172 px-7.5 pt-4 text-control-xs text-muted-foreground">
           <p role="status">

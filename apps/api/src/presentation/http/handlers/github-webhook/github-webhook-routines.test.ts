@@ -377,6 +377,15 @@ test.for([
           )
         ).status,
       ).toBe(204);
+    const closedPull = { ...pull, state: "closed" };
+    const closedEvent =
+      header === "issue_comment"
+        ? { ...event, issue: { ...closedPull, body: null, pull_request: {} } }
+        : { ...event, pull_request: { ...closedPull, merged: true } };
+    expect((await send(closedEvent, "closed")).status).toBe(204);
+    expect(await db.prepare("SELECT count(*) AS n FROM runs").first("n")).toBe(
+      0,
+    );
     const response = await send(event, "one");
     expect(response.status).toBe(202);
     const result = await response.json<{ results: { sessionId: string }[] }>();

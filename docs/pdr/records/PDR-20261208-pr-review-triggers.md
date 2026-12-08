@@ -30,7 +30,7 @@ Routine の起動条件に PR の作成、コミット更新、コメント、�
 | commented | PR 上の `issue_comment.created / edited`、`pull_request_review_comment.created / edited`、本文付きの `pull_request_review.submitted` と `pull_request_review.edited` |
 | comment-deleted | PR 上の `issue_comment.deleted` と `pull_request_review_comment.deleted` |
 
-レビュー本文を空にする編集も対象に含める。PR と Routine の組み合わせで Session を再利用し、実行中は順番待ちにする。source、Project、Routine、配送 ID の組み合わせで同一配信の再送を除外する。Run には PR 番号、イベントと action、操作した送信者を渡す。コメントまたはレビューには投稿者、ID、URL、本文を付け、編集前本文は配送に含まれる場合に渡す。イベント情報は Routine の指示と分けて入力する。
+Webhook の受付時に、ペイロードで open の PR だけを対象とする。クローズ・マージ済みの PR へのイベントでレビュー用 Routine が起動することを防ぐ。レビュー本文を空にする編集も対象に含める。PR と Routine の組み合わせで Session を再利用し、実行中は順番待ちにする。source、Project、Routine、配送 ID の組み合わせで同一配信の再送を除外する。Run には PR 番号、イベントと action、操作した送信者を渡す。コメントまたはレビューには投稿者、ID、URL、本文を付け、編集前本文は配送に含まれる場合に渡す。イベント情報は Routine の指示と分けて入力する。
 
 ## 理由
 

@@ -142,7 +142,7 @@ export async function dispatchIssueEvent(
         deps.ignored?.("installation");
         continue;
       }
-      if (event.kind !== "pull-request" && data.issue.state !== "open") {
+      if (data.issue.state !== "open") {
         deps.ignored?.("issue_state");
         continue;
       }

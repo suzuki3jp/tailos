@@ -64,6 +64,25 @@ export function LoopComposer({
           placeholder="Start loooooping..."
           value={message}
           onChange={(event) => onMessageChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (
+              event.defaultPrevented ||
+              event.key !== "Enter" ||
+              event.shiftKey ||
+              event.altKey ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.nativeEvent.isComposing ||
+              // Safari can report isComposing as false when Enter confirms IME input.
+              event.nativeEvent.keyCode === 229
+            ) {
+              return;
+            }
+            event.preventDefault();
+            if (canSend && !event.repeat) {
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
           readOnly={pending}
           required
           rows={3}

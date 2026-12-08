@@ -19,7 +19,6 @@ import type { TriggerDiagnostic } from "@/application/diagnostics/store.ts";
 
 const webhookSources = new Map<string, IssueMessage["source"]>([
   ["issue_comment", "github.issue-comment"],
-  ["pull_request", "github.pr-opened"],
 ]);
 
 function parseJson(body: string): unknown {
@@ -132,6 +131,10 @@ export function createGithubWebhook(
       await decision("delivery", "failed");
       return c.json({ error: "missing_delivery_id" }, 400);
     }
+    const issueSource =
+      normalized.kind === "comment"
+        ? "github.issue-comment"
+        : "github.issue-label";
     let result;
     let ignoredReason: IssueIgnoreReason = "repository";
     let guided = false;
@@ -146,7 +149,15 @@ export function createGithubWebhook(
           projects: () => readProjects(c.env),
           routines: (id) => readRoutines(c.env, id),
           replay: (id, scope) =>
-            replay(c.env, source, id, scope, c.get("diagnosticRequest")),
+            replay(
+              c.env,
+              normalized.kind === "pull-request"
+                ? normalized.source
+                : issueSource,
+              id,
+              scope,
+              c.get("diagnosticRequest"),
+            ),
           admit: admit(c.env),
           latestCommentSession: (scope) => latestCommentSession(c.env, scope),
           guide: async (guidance) => {

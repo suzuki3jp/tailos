@@ -114,9 +114,8 @@ export async function dispatchIssueEvent(
   const data = event.data;
   const source =
     event.kind === "pull-request" ? event.source : issueSources[event.kind];
-  let commentId: number | undefined;
-  if (event.kind === "comment") commentId = event.data.comment.id;
-  if (event.kind === "pull-request") commentId = event.commentId;
+  const deliveryKey =
+    event.kind === "comment" ? event.data.comment.id : input.deliveryId;
   const scope = {
     installationId: data.installation.id,
     repositoryId: data.repository.id,
@@ -143,7 +142,7 @@ export async function dispatchIssueEvent(
         deps.ignored?.("installation");
         continue;
       }
-      if (data.issue.state !== "open") {
+      if (event.kind !== "pull-request" && data.issue.state !== "open") {
         deps.ignored?.("issue_state");
         continue;
       }
@@ -156,10 +155,6 @@ export async function dispatchIssueEvent(
         event.kind === "pull-request" ? "github.pull-request" : "github.issue";
       const collection = event.kind === "pull-request" ? "pull" : "issues";
       const itemUrl = `https://github.com/${project.repository}/${collection}/${data.issue.number}`;
-      const commentUrl =
-        event.kind === "pull-request" && event.commentId
-          ? `${itemUrl}#issuecomment-${event.commentId}`
-          : undefined;
       const repository = {
         repository: project.repository,
         repositoryId: project.repositoryId,
@@ -173,7 +168,8 @@ export async function dispatchIssueEvent(
         }),
       };
       const routines = await deps.routines(project.id);
-      // Each Routine the event reaches, and whether it may start a Session.
+      // Admission finds the existing Routine Session atomically and queues
+      // the delivery. startsSession permits creation only when none exists.
       let reached: { routine: Routine; startsSession: boolean }[];
       if (event.kind === "pull-request")
         reached = routines
@@ -238,7 +234,11 @@ export async function dispatchIssueEvent(
         const trigger = githubTrigger(event, routine, issue);
         let body = routine.prompt;
         if (event.kind === "comment") body = event.data.comment.body;
-        if (commentUrl) body = `Pull request comment created: ${commentUrl}`;
+        if (event.kind === "pull-request")
+          body = JSON.stringify({
+            pullRequestNumber: data.issue.number,
+            ...event.details,
+          });
         const executionContext: ExecutionContext = {
           version: 1,
           engine: routine.engine,
@@ -252,7 +252,7 @@ export async function dispatchIssueEvent(
           },
           // A comment is the user's message; the Routine says what to do
           // with it.
-          ...((event.kind === "comment" || commentUrl) && {
+          ...(event.kind !== "label" && {
             instructions: routine.prompt,
           }),
           repository,
@@ -264,7 +264,7 @@ export async function dispatchIssueEvent(
             idempotencyKey: JSON.stringify([
               project.id,
               routine.id,
-              commentId ?? input.deliveryId,
+              deliveryKey,
             ]),
             deliveryId: input.deliveryId,
             ownerId,

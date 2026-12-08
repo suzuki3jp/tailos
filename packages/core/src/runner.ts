@@ -61,6 +61,7 @@ export const pullRequestTriggerTypes = [
   "github.pr-opened",
   "github.pr-updated",
   "github.pr-commented",
+  "github.pr-comment-deleted",
 ] as const;
 
 const issueTrigger = {

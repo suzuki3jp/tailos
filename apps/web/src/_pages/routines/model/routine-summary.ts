@@ -16,6 +16,7 @@ const triggerEvents = {
   "github.pr-opened": "opened",
   "github.pr-updated": "updated",
   "github.pr-commented": "commented",
+  "github.pr-comment-deleted": "comment deleted",
 } satisfies Record<Routine["trigger"]["type"], string>;
 
 export function triggerEvent(trigger: Routine["trigger"]) {

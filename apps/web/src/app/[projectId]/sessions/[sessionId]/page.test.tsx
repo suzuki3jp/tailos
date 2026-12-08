@@ -66,6 +66,8 @@ test("renders prefetched session and execution history without waiting for the l
               startMessageId: "prompt",
               status: "succeeded",
               engine: "claude",
+              model: null,
+              effort: null,
               agentDurationMs: 752_000,
               result: null,
               errorCode: null,

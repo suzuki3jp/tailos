@@ -52,25 +52,40 @@ export function ModelEffortSelect({
   onValueChange,
   disabled,
   engine,
+  previousSelection,
 }: {
   value?: string;
   onValueChange?: (value: string) => void;
   disabled?: boolean;
   engine?: AgentEngine;
+  previousSelection?: { model: string | null; effort: string | null };
 }) {
-  const defaultOption = {
-    id: defaultModelEffort,
-    label: engine
-      ? `${agentEngineLabels[engine]} / Default model / effort`
-      : "Default model / effort",
-  };
   const groups = (engine ? [engine] : agentEngines).flatMap(providerGroups);
+  const previousId =
+    engine && previousSelection?.model
+      ? modelEffortValue(
+          engine,
+          previousSelection.model,
+          previousSelection.effort ?? undefined,
+        )
+      : undefined;
+  const previousOption = groups
+    .flatMap((group) => group.options)
+    .find((option) => option.id === previousId);
+  let defaultLabel = "Default model / effort";
+  if (previousOption) {
+    defaultLabel = `${previousOption.label} (previous Turn)`;
+  } else if (previousSelection?.model || previousSelection?.effort) {
+    defaultLabel = "Use previous model / effort";
+  } else if (engine) {
+    defaultLabel = `${agentEngineLabels[engine]} / Default model / effort`;
+  }
   return (
     <Select
       aria-label="Model provider, model and effort"
-      options={[defaultOption, ...groups]}
+      options={[{ id: defaultModelEffort, label: defaultLabel }, ...groups]}
       {...(value === undefined
-        ? { defaultValue: defaultOption.id }
+        ? { defaultValue: defaultModelEffort }
         : { value })}
       onValueChange={(next) => {
         if (next !== null) onValueChange?.(next);

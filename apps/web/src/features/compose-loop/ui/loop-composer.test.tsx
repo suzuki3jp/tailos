@@ -98,3 +98,16 @@ test("a Session's composer offers only its own Model Provider", () => {
   expect(render("claude")).toContain("Claude / Default model / effort");
   expect(render()).toContain("Default model / effort");
 });
+
+test("shows the saved model and effort when opening the Session composer", () => {
+  const html = renderToStaticMarkup(
+    <LoopComposer
+      mode="session"
+      message=""
+      onMessageChange={() => {}}
+      engine="codex"
+      previousSelection={{ model: "gpt-5.5", effort: "high" }}
+    />,
+  );
+  expect(html).toContain("gpt-5.5 / High (previous Turn)");
+});

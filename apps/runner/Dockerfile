@@ -19,7 +19,7 @@ RUN set -eu; arch="$(dpkg --print-architecture)"; \
     tar -xzf /tmp/gh.tgz -C /tmp; \
     install -m 0755 "/tmp/${name}/bin/gh" /usr/local/bin/gh; \
     rm -rf /tmp/gh.tgz "/tmp/${name}"
-ENV TAILOS_CODEX_VERSION=0.166.0
+ENV TAILOS_CODEX_VERSION=0.171.0
 RUN npm install --global --ignore-scripts @openai/codex@${TAILOS_CODEX_VERSION}
 # External bubblewrap resolves this helper through PATH. Codex will not create
 # its usual helper aliases when the disposable CODEX_HOME is under /tmp.

@@ -11,7 +11,7 @@ export type AgentEngine = (typeof agentEngines)[number];
  * Codex CLI version whose bundled catalog `codexModels` mirrors. A Runner test
  * keeps it equal to `TAILOS_CODEX_VERSION` in the Runner Dockerfile.
  */
-export const codexCatalogVersion = "0.166.0";
+export const codexCatalogVersion = "0.171.0";
 
 const gpt6Efforts = ["low", "medium", "high", "xhigh", "max", "ultra"];
 const lunaEfforts = ["low", "medium", "high", "xhigh", "max"];
@@ -24,12 +24,14 @@ const lunaEfforts = ["low", "medium", "high", "xhigh", "max"];
  * the version together when the Runner's Codex CLI changes.
  */
 export const codexModels: readonly AgentModel[] = [
+  { model: "gpt-6.2-sol", efforts: gpt6Efforts },
+  { model: "gpt-6.2-astra", efforts: gpt6Efforts },
+  { model: "gpt-6.1-terra", efforts: gpt6Efforts },
   { model: "gpt-6.1-sol", efforts: gpt6Efforts },
   { model: "gpt-6-astra", efforts: gpt6Efforts },
   { model: "gpt-6-sol", efforts: gpt6Efforts },
   { model: "gpt-6-luna", efforts: lunaEfforts },
   { model: "gpt-5.6-sol", efforts: gpt6Efforts },
-  { model: "gpt-6.1-terra", efforts: gpt6Efforts },
   { model: "gpt-5.6-terra", efforts: gpt6Efforts },
   { model: "gpt-5.6-luna", efforts: lunaEfforts },
   { model: "gpt-5.5", efforts: ["low", "medium", "high", "xhigh"] },

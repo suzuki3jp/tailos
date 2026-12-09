@@ -193,3 +193,31 @@ test.for(["title", "body"] as const)(
     expect(http).toHaveBeenCalledTimes(2);
   },
 );
+
+test("the assigned PR requires reading its own body", async () => {
+  const http = vi.fn<typeof fetch>(async (url) => {
+    const pull = new URL(String(url)).pathname.endsWith("/pulls/17");
+    return Response.json({ ...item, body: pull ? "p".repeat(16_001) : null });
+  });
+  const reader = createGitHubReader(
+    checkout,
+    AbortSignal.timeout(5000),
+    http,
+    17,
+    undefined,
+    "pull_request",
+  );
+  expect((await reader.read({ kind: "issue", number: 17 })).success).toBe(true);
+  expect(reader.isSourceRead()).toBe(false);
+  const first = contents(
+    await reader.read({ kind: "pull_request", number: 17 }),
+  );
+  expect(first.nextBodyOffset).toBe(16_000);
+  expect(reader.isSourceRead()).toBe(false);
+  const last = contents(
+    await reader.read({ kind: "pull_request", number: 17, bodyOffset: 16_000 }),
+  );
+  expect(last.body).toBe("p");
+  expect(reader.isSourceRead()).toBe(true);
+  expect(http).toHaveBeenCalledTimes(2);
+});

@@ -11,7 +11,11 @@ import { RequestState } from "@/widgets/request-state";
 import { requestErrorStatus } from "@/shared/api";
 import { Button, Switch } from "@/shared/ui/design-systems";
 import { routineSessionsQueryOptions } from "../api/routine-sessions";
-import { triggerCondition, triggerEvent } from "../model/routine-summary";
+import {
+  triggerCondition,
+  triggerEvent,
+  triggerSubject,
+} from "../model/routine-summary";
 
 type Props = { projectId: string; routineId: string };
 
@@ -48,7 +52,7 @@ function TriggerItem({
         {repository ? `GitHub ${repository}` : "GitHub"}
       </p>
       <p className="pl-8 text-caption text-muted-foreground">
-        Issue on: {triggerEvent(trigger)}{" "}
+        {triggerSubject(trigger)} on {triggerEvent(trigger)}{" "}
         <code className="font-mono leading-none">
           {triggerCondition(trigger)}
         </code>

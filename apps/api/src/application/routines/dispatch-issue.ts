@@ -8,15 +8,9 @@ import type { ProjectRecord } from "@/application/projects/store.ts";
 import {
   ProjectChanged,
   type AdmitIssueMessage,
-  type IssueMessage,
 } from "@/application/triggers/admit-trigger.ts";
 import { agentConnectionId } from "@/application/auth/agent-connection.ts";
-import type {
-  commentPayload,
-  issueCommand,
-  labelPayload,
-} from "@/application/triggers/github-event.ts";
-import type * as v from "valibot";
+import type { parseGithubEvent } from "@/application/triggers/github-event.ts";
 import type { Routine } from "./routines.ts";
 
 export type IssueIgnoreReason =
@@ -49,13 +43,40 @@ export type IssueGuidance = {
 export const planningGuidance =
   "計画を開始するには、Issue の新しいコメントで @tailos plan を送ってください。";
 
-type IssueEvent =
-  | { kind: "label"; data: v.InferOutput<typeof labelPayload> }
-  | {
-      kind: "comment";
-      data: v.InferOutput<typeof commentPayload>;
-      command: NonNullable<ReturnType<typeof issueCommand>>;
+type IssueEvent = Exclude<
+  ReturnType<typeof parseGithubEvent>,
+  { kind: "ignored" | "invalid" }
+>;
+
+const issueSources = {
+  label: "github.issue-label",
+  comment: "github.issue-comment",
+} as const;
+
+const unmatchedReason = {
+  "pull-request": "pull_request",
+  label: "label",
+  comment: "command",
+} as const;
+
+function githubTrigger(
+  event: IssueEvent,
+  routine: Routine,
+  issue: { issueNumber: number; issueContentHash?: string },
+): RunTrigger {
+  if (event.kind === "pull-request")
+    return {
+      kind: "github.pull-request",
+      pullRequestNumber: issue.issueNumber,
     };
+  if (routine.trigger.type === "github.issue-label")
+    return {
+      kind: "github.issue-label",
+      ...issue,
+      label: routine.trigger.label,
+    };
+  return { kind: "github.issue-comment", ...issue };
+}
 
 const allows = (routine: Routine, login: string) =>
   routine.allowedActors.some(
@@ -91,8 +112,10 @@ export async function dispatchIssueEvent(
 ) {
   const { event } = input;
   const data = event.data;
-  const source: IssueMessage["source"] =
-    event.kind === "label" ? "github.issue-label" : "github.issue-comment";
+  const source =
+    event.kind === "pull-request" ? event.source : issueSources[event.kind];
+  const deliveryKey =
+    event.kind === "comment" ? event.data.comment.id : input.deliveryId;
   const scope = {
     installationId: data.installation.id,
     repositoryId: data.repository.id,
@@ -123,11 +146,15 @@ export async function dispatchIssueEvent(
         deps.ignored?.("issue_state");
         continue;
       }
-      if (data.issue.pull_request) {
+      if (event.kind !== "pull-request" && event.data.issue.pull_request) {
         deps.ignored?.("pull_request");
         continue;
       }
-      deps.ignored?.(event.kind === "label" ? "label" : "command");
+      deps.ignored?.(unmatchedReason[event.kind]);
+      const itemKind =
+        event.kind === "pull-request" ? "github.pull-request" : "github.issue";
+      const collection = event.kind === "pull-request" ? "pull" : "issues";
+      const itemUrl = `https://github.com/${project.repository}/${collection}/${data.issue.number}`;
       const repository = {
         repository: project.repository,
         repositoryId: project.repositoryId,
@@ -136,12 +163,22 @@ export async function dispatchIssueEvent(
       };
       const issue = {
         issueNumber: data.issue.number,
-        issueContentHash: await githubIssueDigest(data.issue),
+        ...(event.kind !== "pull-request" && {
+          issueContentHash: await githubIssueDigest(event.data.issue),
+        }),
       };
       const routines = await deps.routines(project.id);
-      // Each Routine the event reaches, and whether it may start a Session.
+      // Admission finds the existing Routine Session atomically and queues
+      // the delivery. startsSession permits creation only when none exists.
       let reached: { routine: Routine; startsSession: boolean }[];
-      if (event.kind === "label")
+      if (event.kind === "pull-request")
+        reached = routines
+          .filter(
+            (routine) =>
+              usable(routine) && routine.trigger.type === event.source,
+          )
+          .map((routine) => ({ routine, startsSession: true }));
+      else if (event.kind === "label")
         reached = routines
           .filter(
             (routine) =>
@@ -194,14 +231,14 @@ export async function dispatchIssueEvent(
           deps.ignored?.("actor");
           continue;
         }
-        const trigger: RunTrigger =
-          routine.trigger.type === "github.issue-label"
-            ? {
-                kind: "github.issue-label",
-                ...issue,
-                label: routine.trigger.label,
-              }
-            : { kind: "github.issue-comment", ...issue };
+        const trigger = githubTrigger(event, routine, issue);
+        let body = routine.prompt;
+        if (event.kind === "comment") body = event.data.comment.body;
+        if (event.kind === "pull-request")
+          body = JSON.stringify({
+            pullRequestNumber: data.issue.number,
+            ...event.details,
+          });
         const executionContext: ExecutionContext = {
           version: 1,
           engine: routine.engine,
@@ -215,7 +252,9 @@ export async function dispatchIssueEvent(
           },
           // A comment is the user's message; the Routine says what to do
           // with it.
-          ...(event.kind === "comment" && { instructions: routine.prompt }),
+          ...(event.kind !== "label" && {
+            instructions: routine.prompt,
+          }),
           repository,
           trigger,
         };
@@ -225,7 +264,7 @@ export async function dispatchIssueEvent(
             idempotencyKey: JSON.stringify([
               project.id,
               routine.id,
-              event.kind === "label" ? input.deliveryId : event.data.comment.id,
+              deliveryKey,
             ]),
             deliveryId: input.deliveryId,
             ownerId,
@@ -238,19 +277,20 @@ export async function dispatchIssueEvent(
             startsSession,
             initialTitle: data.issue.title,
             triggerMetadata: JSON.stringify({
-              kind: "github.issue",
+              kind: itemKind,
               repository: project.repository,
               number: data.issue.number,
-              url: `https://github.com/${project.repository}/issues/${data.issue.number}`,
+              url: itemUrl,
             }),
             target: JSON.stringify({
               version: 1,
-              kind: "github.issue",
+              kind: itemKind,
               repositoryId: project.repositoryId,
-              issueNumber: data.issue.number,
+              ...(event.kind === "pull-request"
+                ? { pullRequestNumber: data.issue.number }
+                : { issueNumber: data.issue.number }),
             }),
-            body:
-              event.kind === "label" ? routine.prompt : event.data.comment.body,
+            body,
             executionContext: JSON.stringify(executionContext),
             timeoutMs: project.maxRunMinutes * 60_000,
             diagnostics: input.diagnostics,

@@ -1,3 +1,5 @@
+import type { pullRequestTriggerTypes } from "@tailos/core/runner";
+
 export type TriggerAdmission = {
   source: string;
   deliveryId?: string;
@@ -31,7 +33,10 @@ export type AdmitTrigger = (input: TriggerAdmission) => Promise<Admission>;
  * progress.
  */
 export type IssueMessage = {
-  source: "github.issue-label" | "github.issue-comment";
+  source:
+    | "github.issue-label"
+    | "github.issue-comment"
+    | (typeof pullRequestTriggerTypes)[number];
   idempotencyKey: string;
   deliveryId: string;
   ownerId: string;

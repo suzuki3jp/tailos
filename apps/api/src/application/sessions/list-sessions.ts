@@ -9,7 +9,7 @@ export type SessionPosition = { updatedAt: number; id: string };
 export type SessionSummary = SessionPosition & {
   title: string;
   trigger: {
-    kind: "github.issue";
+    kind: "github.issue" | "github.pull-request";
     repository: string;
     number: number;
     url: string;

@@ -17,6 +17,10 @@ import { parseGithubEvent } from "@/application/triggers/github-event.ts";
 import type { Bindings } from "@/bindings.ts";
 import type { TriggerDiagnostic } from "@/application/diagnostics/store.ts";
 
+const webhookSources = new Map<string, IssueMessage["source"]>([
+  ["issue_comment", "github.issue-comment"],
+]);
+
 function parseJson(body: string): unknown {
   try {
     return JSON.parse(body);
@@ -79,6 +83,15 @@ export function createGithubWebhook(
       ))
     )
       return c.json({ error: "invalid_signature" }, 401);
+    const eventType = c.req.header("X-GitHub-Event");
+    const normalized = parseGithubEvent(
+      eventType,
+      parseJson(new TextDecoder().decode(bytes)),
+    );
+    const source =
+      ("source" in normalized ? normalized.source : undefined) ??
+      webhookSources.get(eventType ?? "") ??
+      "github.issue-label";
     const decision = async (
       reason: TriggerDiagnostic["reason"],
       outcome: TriggerDiagnostic["outcome"] = "ignored",
@@ -87,10 +100,7 @@ export function createGithubWebhook(
       const delivery = c.req.header("X-GitHub-Delivery");
       await recordDecision(c.env, {
         ...c.get("diagnosticRequest"),
-        source:
-          c.req.header("X-GitHub-Event") === "issue_comment"
-            ? "github.issue-comment"
-            : "github.issue-label",
+        source,
         reason,
         outcome,
         ...(routineId && { routineId }),
@@ -110,10 +120,6 @@ export function createGithubWebhook(
       await decision(reason);
       return c.body(null, 204);
     };
-    const normalized = parseGithubEvent(
-      c.req.header("X-GitHub-Event"),
-      parseJson(new TextDecoder().decode(bytes)),
-    );
     if (normalized.kind === "ignored") return ignore(normalized.reason);
     if (normalized.kind === "invalid") {
       await decision("invalid_event", "failed");
@@ -125,10 +131,10 @@ export function createGithubWebhook(
       await decision("delivery", "failed");
       return c.json({ error: "missing_delivery_id" }, 400);
     }
-    const source: IssueMessage["source"] =
-      normalized.kind === "label"
-        ? "github.issue-label"
-        : "github.issue-comment";
+    const issueSource =
+      normalized.kind === "comment"
+        ? "github.issue-comment"
+        : "github.issue-label";
     let result;
     let ignoredReason: IssueIgnoreReason = "repository";
     let guided = false;
@@ -143,7 +149,15 @@ export function createGithubWebhook(
           projects: () => readProjects(c.env),
           routines: (id) => readRoutines(c.env, id),
           replay: (id, scope) =>
-            replay(c.env, source, id, scope, c.get("diagnosticRequest")),
+            replay(
+              c.env,
+              normalized.kind === "pull-request"
+                ? normalized.source
+                : issueSource,
+              id,
+              scope,
+              c.get("diagnosticRequest"),
+            ),
           admit: admit(c.env),
           latestCommentSession: (scope) => latestCommentSession(c.env, scope),
           guide: async (guidance) => {

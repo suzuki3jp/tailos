@@ -158,10 +158,3 @@ test("every repository Turn gets the same instructions, with no read-only mode",
   expect(planning).toContain("When you change files,");
   expect(planning).toContain("git and gh are signed in");
 });
-
-test("repository prompts direct the agent to use an available PR template when opening a PR", () => {
-  const prompt = agentPrompt(job, "tailos_github_get");
-  expect(prompt).toContain(
-    "When opening a pull request, read `.github/pull_request_template.md` in the target repository if it exists and use it to structure and fill in the PR body",
-  );
-});

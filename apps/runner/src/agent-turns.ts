@@ -64,9 +64,7 @@ function workPrompt(job: RepositoryJob, githubTool: string) {
 
 // The work tree is the Agent's: Tailos does not decide how work is delivered.
 const gitInstruction =
-  " The work tree is a git repository whose origin is the target repository, and git and gh are signed in to it. Whether and how to commit, push branches and open pull requests is up to the request and the repository's instructions. " +
-  "When opening a pull request, read `.github/pull_request_template.md` in the target repository if it exists and use it to structure and fill in the PR body, unless the request or repository instructions specify a different format. Include any required issue-closing reference in the completed body. " +
-  "If you push or open a pull request, include its URL in reply.";
+  " The work tree is a git repository whose origin is the target repository, and git and gh are signed in to it. Whether and how to commit, push branches and open pull requests is up to the request and the repository's instructions. If you push or open a pull request, include its URL in reply.";
 
 // JSON Schema of the final answer, or undefined when the answer is plain text.
 export function replySchema(job: RepositoryJob) {

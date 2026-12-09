@@ -7,6 +7,8 @@ test("uses the recorded agent runtime and falls back when an older run has no ti
     status: "succeeded" as const,
     startMessageId: "prompt",
     engine: "codex",
+    model: null,
+    effort: null,
     agentDurationMs: 752_900,
     result: null,
     errorCode: null,

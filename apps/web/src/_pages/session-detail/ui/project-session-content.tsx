@@ -67,7 +67,12 @@ function SessionComposer({
   sessionId,
   working,
   engine,
-}: Props & { working: boolean; engine?: AgentEngine }) {
+  previousSelection,
+}: Props & {
+  working: boolean;
+  engine?: AgentEngine;
+  previousSelection?: { model: string | null; effort: string | null };
+}) {
   const queryClient = useQueryClient();
   // One ID per draft, so resending the same message starts one Turn.
   const draft = useRef<{ key: string; requestId: string } | null>(null);
@@ -103,6 +108,7 @@ function SessionComposer({
       pending={send.isPending}
       disabled={working}
       engine={engine}
+      previousSelection={previousSelection}
       status={
         send.isError && send.error ? (
           <>Your message wasn’t sent. {sendFailure(send.error)}</>
@@ -225,12 +231,14 @@ export function ProjectSessionContent({ projectId, sessionId }: Props) {
       )}
       <div className="mx-auto w-full max-w-166 shrink-0 px-3 pb-3">
         <SessionComposer
+          key={sessionId}
           projectId={projectId}
           sessionId={sessionId}
           working={result.detail.runs.some((run) =>
             isActiveRunStatus(run.status),
           )}
           engine={sessionEngine(result.detail.runs)}
+          previousSelection={result.detail.runs.at(-1)}
         />
       </div>
     </>

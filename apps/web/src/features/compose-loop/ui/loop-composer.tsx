@@ -28,6 +28,7 @@ export function LoopComposer({
   disabled = false,
   status,
   engine,
+  previousSelection,
 }: {
   mode: "home" | "session";
   projectSelect?: ReactNode;
@@ -42,6 +43,7 @@ export function LoopComposer({
   status?: ReactNode;
   /** The only Model Provider offered, such as a Session's own. */
   engine?: AgentEngine;
+  previousSelection?: { model: string | null; effort: string | null };
 }) {
   const [modelEffort, setModelEffort] = useState(defaultModelEffort);
   const statusId = useId();
@@ -99,6 +101,7 @@ export function LoopComposer({
               onValueChange={setModelEffort}
               disabled={pending}
               engine={engine}
+              previousSelection={previousSelection}
             />
             <InputGroupButton
               type="submit"

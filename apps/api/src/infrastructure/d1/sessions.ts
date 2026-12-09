@@ -169,6 +169,12 @@ export function d1Sessions(database: D1Database) {
             engine: sql<
               string | null
             >`CASE WHEN json_valid(${runs.executionContext}) THEN json_extract(${runs.executionContext}, '$.engine') ELSE NULL END`,
+            model: sql<
+              string | null
+            >`CASE WHEN json_valid(${runs.executionContext}) THEN json_extract(${runs.executionContext}, '$.model') ELSE NULL END`,
+            effort: sql<
+              string | null
+            >`CASE WHEN json_valid(${runs.executionContext}) THEN json_extract(${runs.executionContext}, '$.effort') ELSE NULL END`,
             agentDurationMs: sql<number | null>`(
               SELECT sum(json_extract(${diagnosticEvents.attributes}, '$.durationMs'))
               FROM ${diagnosticEvents}

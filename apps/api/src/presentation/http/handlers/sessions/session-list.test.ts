@@ -205,6 +205,8 @@ test("scopes project session pages by owner and project, including histories of 
       JSON.stringify({
         version: 1,
         engine: "codex",
+        model: "gpt-5.5",
+        effort: "high",
         connectionId: "codex/10000000-0000-0000-0000-000000000001",
         repository: {
           repository: "owner/repo",
@@ -224,6 +226,7 @@ test("scopes project session pages by owner and project, including histories of 
   const triggered = await (await send("/first")).json();
   expect(triggered).toMatchObject({
     detail: {
+      runs: [{ engine: "codex", model: "gpt-5.5", effort: "high" }],
       messages: [
         { jobContext: { github: { kind: "issue", number: 166, contentHash } } },
       ],

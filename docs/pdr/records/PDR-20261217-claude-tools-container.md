@@ -26,7 +26,7 @@ Claude Code でリポジトリを持つ Turn を実行するときは、計画�
 
 ## 範囲と例外
 
-リポジトリを持つ Claude Code の Turn に適用する。リポジトリを持たない Turn の扱いは変えない。
+リポジトリを持つ Claude Code の Turn に適用する。リポジトリを持たない Turn に渡すツールは変えない。どちらの Turn も、ファイル操作のツールの範囲は [Agent のサンドボックスの判断](PDR-20261217-agent-sandbox-container-boundary.md) に従う。
 
 [前の判断](PDR-20261129-claude-tools-every-turn.md) の後継として、Bash をサンドボックスの中で実行する記述と、サンドボックスを使えない環境で Turn を始めない記述をなくす。それ以外は前の判断を引き継ぐ。
 

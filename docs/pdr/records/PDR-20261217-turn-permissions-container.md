@@ -56,7 +56,7 @@ Tailos は、Agent が Session のコンテナの中で自由に動いても問�
 
 ## 範囲と例外
 
-- 対象は、リポジトリを持つ Session のすべての Turn（label・Issue コメント・Web のどこから始まったものも含む）。リポジトリを持たない Turn の扱いは変えない。
+- 対象は、リポジトリを持つ Session のすべての Turn（label・Issue コメント・Web のどこから始まったものも含む）。リポジトリを持たない Turn の権限は変えない。ただし隔離は、リポジトリを持たない Turn も含めて [Agent のサンドボックスの判断](PDR-20261217-agent-sandbox-container-boundary.md) に従う。
 - `@tailos plan` のコマンド語、plan Routine の起動・受付・順番待ち・通知の規則は変えない（[計画会話の判断](PDR-20261129-planning-routine-writable.md)）。
 - 計画の Session の続きの扱いは [Session 画面からの送信の判断](PDR-20261129-session-message-any-turn.md) に従う。
 - [前の判断](PDR-20261129-turn-permissions.md) の後継として、Codex・Claude Code のサンドボックスで書き込める範囲を決める記述と、サンドボックスを使えない環境で Claude Code の Turn を始めない記述をなくす。それ以外は前の判断を引き継ぐ。

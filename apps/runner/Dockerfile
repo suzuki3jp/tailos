@@ -35,7 +35,8 @@ ENV TAILOS_CLAUDE_AGENT_SDK_VERSION=0.3.319
 RUN npm install --prefix /app --ignore-scripts --no-save \
     @anthropic-ai/claude-agent-sdk@${TAILOS_CLAUDE_AGENT_SDK_VERSION} zod@4.6.7
 # Owned by root, so that the Agent's commands, which run as node without a
-# sandbox, cannot rewrite the Runner.
+# sandbox, cannot rewrite this file. The running Runner shares their user and
+# is not protected.
 COPY dist/runner.cjs ./runner.cjs
 COPY entrypoint.sh /usr/local/bin/tailos-runner
 USER node

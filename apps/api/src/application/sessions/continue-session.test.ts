@@ -87,6 +87,11 @@ test("the next Turn keeps the latest Turn's settings, with only the model and ef
     model: "gpt-5.5",
   });
 
+  // Naming the provider alone asks for its default model and effort.
+  const defaults = deps();
+  await continueSession({ ...input, engine: "codex" }, defaults.deps);
+  expect(JSON.parse(defaults.sent[0]!.executionContext)).toEqual(settings);
+
   // A planning Turn saved with the removed read-only mode is continued with
   // the same permissions as any other.
   const stored = deps({

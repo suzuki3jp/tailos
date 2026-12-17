@@ -7,6 +7,7 @@ export type TriggerAdmission = {
   ownerId: string;
   projectId?: string;
   projectRevision?: number;
+  routine?: { id: string; revision: number };
   target?: string;
   initialTitle?: string;
   triggerMetadata?: string;
@@ -23,6 +24,7 @@ export type Admission = {
   sessionId: string;
   runId: string;
   disposition: "started" | "coalesced";
+  replayed?: true;
 };
 
 export type AdmitTrigger = (input: TriggerAdmission) => Promise<Admission>;

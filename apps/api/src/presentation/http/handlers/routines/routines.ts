@@ -6,6 +6,7 @@ import { validator } from "hono/validator";
 import * as v from "valibot";
 import {
   routineSettings,
+  routineUpdate,
   validateRoutine,
   type RoutineStore,
 } from "@/application/routines/routines.ts";
@@ -102,41 +103,37 @@ export function createRoutineRoutes(
         ? c.json(result, 201)
         : c.json({ error: "routine_conflict" as const }, 409);
     })
-    .post(
-      "/:id",
-      jsonInput(v.strictObject({ ...routineSettings.entries, revision })),
-      async (c) => {
-        const { revision, ...settings } = c.req.valid("json");
-        if (!v.safeParse(uuid, c.req.param("id")).success)
-          return c.json({ error: "invalid_input" as const }, 400);
-        if (
-          !(await store(c.env).list(
-            c.var.operatorUserId,
-            c.req.param("projectId")!,
-          ))
-        )
-          return c.json({ error: "not_found" as const }, 404);
-        const error = await validateRoutine(
-          settings,
-          connection(c.env),
-          c.var.operatorUserId,
-        );
-        if (error)
-          return c.json(
-            { error },
-            error === "configuration_unverified" ? 503 : 400,
-          );
-        const result = await store(c.env).save(
+    .post("/:id", jsonInput(routineUpdate), async (c) => {
+      const { revision, ...settings } = c.req.valid("json");
+      if (!v.safeParse(uuid, c.req.param("id")).success)
+        return c.json({ error: "invalid_input" as const }, 400);
+      if (
+        !(await store(c.env).list(
           c.var.operatorUserId,
           c.req.param("projectId")!,
-          settings,
-          { id: c.req.param("id"), revision },
+        ))
+      )
+        return c.json({ error: "not_found" as const }, 404);
+      const error = await validateRoutine(
+        settings,
+        connection(c.env),
+        c.var.operatorUserId,
+      );
+      if (error)
+        return c.json(
+          { error },
+          error === "configuration_unverified" ? 503 : 400,
         );
-        return result
-          ? c.json(result)
-          : c.json({ error: "routine_conflict" as const }, 409);
-      },
-    )
+      const result = await store(c.env).save(
+        c.var.operatorUserId,
+        c.req.param("projectId")!,
+        settings,
+        { id: c.req.param("id"), revision },
+      );
+      return result
+        ? c.json(result)
+        : c.json({ error: "routine_conflict" as const }, 409);
+    })
     .post("/:id/delete", jsonInput(v.strictObject({ revision })), async (c) => {
       if (!v.safeParse(uuid, c.req.param("id")).success)
         return c.json({ error: "invalid_input" as const }, 400);

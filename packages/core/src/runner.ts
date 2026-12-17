@@ -84,6 +84,7 @@ export const RunTrigger = v.variant("kind", [
     pullRequestNumber: positiveId,
   }),
   v.strictObject({ kind: v.literal("web.message") }),
+  v.strictObject({ kind: v.literal("schedule"), scheduledAt: positiveId }),
 ]);
 export type RunTrigger = v.InferOutput<typeof RunTrigger>;
 export type IssueRunTrigger = Extract<RunTrigger, { issueNumber: number }>;

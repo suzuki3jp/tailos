@@ -3,6 +3,15 @@ export { Button } from "./button";
 export { Checkbox } from "./checkbox";
 export { Dialog, DialogContent, SheetContent } from "./dialog";
 export {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+} from "./dropdown-menu";
+export {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,

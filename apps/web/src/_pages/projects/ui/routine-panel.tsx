@@ -13,8 +13,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   agentEngineLabels,
   agentEngines,
+  agentEfforts,
   agentModels,
-  type AgentModel,
 } from "@tailos/core/models";
 import {
   RoutineRequestError,
@@ -29,15 +29,6 @@ import {
   deleteRoutine,
   type RoutineSettings,
 } from "../api/routines";
-
-function availableEfforts(models: readonly AgentModel[], model?: string) {
-  const candidates = model
-    ? models.filter((item) => item.model === model)
-    : models;
-  return [...new Set(candidates[0]?.efforts)].filter((effort) =>
-    candidates.every((item) => item.efforts.includes(effort)),
-  );
-}
 
 const defaultCatalogChoice = "default";
 
@@ -175,7 +166,7 @@ function RoutineEditor({ projectId }: { projectId: string }) {
   const [actors, setActors] = useState("");
   const models = agentModels(settings.engine);
   const modelIds = models.map(({ model }) => model);
-  const efforts = availableEfforts(models, settings.model);
+  const efforts = agentEfforts(settings.engine, settings.model);
   const reset = () => {
     setEditing(undefined);
     setSettings(empty);
@@ -443,7 +434,7 @@ function RoutineEditor({ projectId }: { projectId: string }) {
             setSettings({
               ...settings,
               model,
-              effort: availableEfforts(models, model).find(
+              effort: agentEfforts(settings.engine, model).find(
                 (effort) => effort === settings.effort,
               ),
             });

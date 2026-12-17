@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { LoopComposer } from "./loop-composer";
-import { modelEffortValue, parseModelEffort } from "../model/model-effort";
+import { selectModel } from "../model/model-effort";
 
 test("shares the model control and keeps the session composer editable with sending disabled", () => {
   const client = new QueryClient();
@@ -24,7 +24,7 @@ test("shares the model control and keeps the session composer editable with send
       /<button(?=[^>]*\sdisabled="")[^>]*aria-label="Send message"/,
     );
     expect(session).toMatch(/<textarea[^>]*aria-label="Message"/);
-    expect(session).toContain('aria-label="Model provider, model and effort"');
+    expect(session).toContain('aria-label="Model and effort: Codex default"');
     expect(session).not.toContain("Pick a project");
     const home = render("home");
     expect(home).toContain("Pick a project");
@@ -32,7 +32,7 @@ test("shares the model control and keeps the session composer editable with send
     expect(home).toMatch(
       /<button(?=[^>]*\sdisabled="")[^>]*aria-label="Start loop"/,
     );
-    expect(home).toContain('aria-label="Model provider, model and effort"');
+    expect(home).toContain('aria-label="Model and effort: Codex default"');
   } finally {
     client.clear();
   }
@@ -68,23 +68,32 @@ test("home sending is enabled with a handler and shows the send status", () => {
   }
 });
 
-test("provider, model and effort selections round-trip, and the default leaves them unset", () => {
-  expect(parseModelEffort("default")).toEqual({});
-  expect(parseModelEffort(modelEffortValue("claude"))).toEqual({
-    engine: "claude",
-  });
-  expect(parseModelEffort(modelEffortValue("codex", "gpt-5.5"))).toEqual({
+test("switching the model keeps the effort only when the new model supports it", () => {
+  const ultra = {
     engine: "codex",
-    model: "gpt-5.5",
+    model: "gpt-6.2-sol",
+    effort: "ultra",
+  } as const;
+  expect(selectModel(ultra, "codex", "gpt-6.1-sol")).toEqual({
+    engine: "codex",
+    model: "gpt-6.1-sol",
+    effort: "ultra",
   });
-  expect(
-    parseModelEffort(modelEffortValue("claude", "claude-opus-5-5", "max")),
-  ).toEqual({ engine: "claude", model: "claude-opus-5-5", effort: "max" });
-  expect(parseModelEffort('["gemini", null, null]')).toEqual({});
-  expect(parseModelEffort("not json")).toEqual({});
+  expect(selectModel(ultra, "claude", "claude-opus-5-5")).toEqual({
+    engine: "claude",
+    model: "claude-opus-5-5",
+  });
+  // The provider's default can be any of its models.
+  expect(selectModel(ultra, "codex")).toEqual({
+    engine: "codex",
+  });
+  expect(selectModel({ engine: "codex", effort: "high" }, "claude")).toEqual({
+    engine: "claude",
+    effort: "high",
+  });
 });
 
-test("a Session's composer offers only its own Model Provider", () => {
+test("a Session's composer starts from its own Model Provider", () => {
   const render = (engine?: "codex" | "claude") =>
     renderToStaticMarkup(
       <LoopComposer
@@ -94,9 +103,8 @@ test("a Session's composer offers only its own Model Provider", () => {
         engine={engine}
       />,
     );
-  // The closed select shows the default, named after the Session's provider.
-  expect(render("claude")).toContain("Claude / Default model / effort");
-  expect(render()).toContain("Default model / effort");
+  expect(render("claude")).toContain("Claude default");
+  expect(render()).toContain("Codex default");
 });
 
 test("shows the saved model and effort when opening the Session composer", () => {
@@ -109,5 +117,5 @@ test("shows the saved model and effort when opening the Session composer", () =>
       previousSelection={{ model: "gpt-5.5", effort: "high" }}
     />,
   );
-  expect(html).toContain("gpt-5.5 / High (previous Turn)");
+  expect(html).toContain('aria-label="Model and effort: GPT-5.5, High"');
 });

@@ -27,7 +27,9 @@ export type ContinueSessionInput = {
   message: string;
   /**
    * The Model Provider the client chose. The Session keeps its own: a
-   * different one is refused.
+   * different one is refused. Sending it makes the model and effort an explicit
+   * choice, where an omitted one is the provider's default; with none of the
+   * three, the next Turn keeps the latest Turn's.
    */
   engine?: AgentEngine;
   model?: string;
@@ -87,7 +89,7 @@ export async function continueSession(
     if (!(await deps.connected(input.ownerId, engine)))
       return { status: "not_connected", engine };
     const { model: _model, effort: _effort, ...settings } = previous.output;
-    const chosen = input.model || input.effort;
+    const chosen = input.engine || input.model || input.effort;
     const context = chosen
       ? {
           ...settings,

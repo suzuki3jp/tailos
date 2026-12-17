@@ -107,7 +107,7 @@ test("renders prefetched session and execution history without waiting for the l
   expect(html).toContain("&lt;b&gt;Reply&lt;/b&gt;");
   // The reply is named after its Run's Model Provider, which the composer keeps.
   expect(html).toContain('<span class="sr-only">Claude</span>');
-  expect(html).toContain("Claude / Default model / effort");
+  expect(html).toContain("Claude default");
   expect(html).toContain("Worked for 12m 32s");
   expect(html).toContain("<summary");
   expect(html).not.toContain("Execution history could not be loaded.");

@@ -10,11 +10,7 @@ import {
   InputGroupTextarea,
 } from "@/shared/ui/design-systems";
 import { ModelEffortSelect } from "./model-effort-select";
-import {
-  defaultModelEffort,
-  parseModelEffort,
-  type ModelEffort,
-} from "../model/model-effort";
+import type { ModelEffort, ModelSelection } from "../model/model-effort";
 
 export type LoopMessage = ModelEffort & { message: string };
 
@@ -45,7 +41,9 @@ export function LoopComposer({
   engine?: AgentEngine;
   previousSelection?: { model: string | null; effort: string | null };
 }) {
-  const [modelEffort, setModelEffort] = useState(defaultModelEffort);
+  // Until a choice is made, the API decides: the default on Home, and the
+  // latest Turn's settings in a Session.
+  const [chosen, setChosen] = useState<ModelSelection>();
   const statusId = useId();
   const home = mode === "home";
   const canSend = !!onSubmit && !disabled && !pending;
@@ -56,7 +54,7 @@ export function LoopComposer({
         event.preventDefault();
         const text = message.trim();
         if (!canSend || !text) return;
-        onSubmit({ message: text, ...parseModelEffort(modelEffort) });
+        onSubmit({ message: text, ...chosen });
       }}
     >
       <InputGroup className="min-h-35 justify-between rounded-lg bg-background">
@@ -97,11 +95,16 @@ export function LoopComposer({
           {home && <div className="mr-auto">{projectSelect}</div>}
           <div className="flex min-w-0 items-center gap-2.5">
             <ModelEffortSelect
-              value={modelEffort}
-              onValueChange={setModelEffort}
+              value={
+                chosen ?? {
+                  engine: engine ?? "codex",
+                  model: previousSelection?.model ?? undefined,
+                  effort: previousSelection?.effort ?? undefined,
+                }
+              }
+              onValueChange={setChosen}
               disabled={pending}
               engine={engine}
-              previousSelection={previousSelection}
             />
             <InputGroupButton
               type="submit"

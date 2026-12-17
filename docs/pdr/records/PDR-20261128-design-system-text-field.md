@@ -2,7 +2,7 @@
 schema: 1
 id: PDR-20261128-design-system-text-field
 key: web.design-system.text-field
-status: accepted
+status: superseded
 date: "2026-11-28"
 areas: [web, design-system]
 keywords: [TextField, TextArea, Input, Textarea, 入力欄, テキスト入力, フォーカス, 枠線, FieldError]

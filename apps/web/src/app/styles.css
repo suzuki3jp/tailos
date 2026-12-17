@@ -30,18 +30,26 @@
   }
 
   button:not(:disabled),
-  [role="button"]:not([aria-disabled="true"]) {
+  :is([role="button"], [role^="menuitem"], [role="option"]):not(
+    [aria-disabled="true"]
+  ) {
     cursor: pointer;
   }
 }
 
-/* Draw the focus outline around the group when its input control is focused. */
-:focus-visible:where(:not([data-slot="input-group-control"])),
+/*
+ * React Aria moves focus on hover, and browsers can report that focus as
+ * :focus-visible. Its components mark keyboard focus with data-focus-visible,
+ * so follow that instead. Input groups draw the outline around the group.
+ */
+:focus-visible:where(
+  :not([data-rac]:not([data-focus-visible]), [data-slot="input-group-control"])
+),
 [data-slot="input-group"]:has(
-  > [data-slot="input-group-control"]:focus-visible
+  > [data-slot="input-group-control"][data-focus-visible]
 ) {
   outline: 2px solid var(--primary);
-  outline-offset: 4px;
+  outline-offset: var(--focus-outline-offset, 4px);
 }
 
 /* Temporary styles for prototype management screens. */

@@ -6,7 +6,6 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { expect, test, vi, type TestContext } from "vitest";
 import { githubIssueDigest, type RunnerJob } from "@tailos/core/runner";
 import { ValiError } from "valibot";
-import { AgentSandboxUnavailable } from "@/agent.ts";
 import { createCodexAgent } from "@/codex-agent.ts";
 import { RunnerDiagnostics } from "@/diagnostics.ts";
 import { parseDiagnosticBatch } from "@tailos/core/diagnostics";
@@ -14,10 +13,7 @@ import { parseDiagnosticBatch } from "@tailos/core/diagnostics";
 const script = `
   const { createInterface } = require("node:readline");
   const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n");
-  const [workspace, mode, probeJson] = process.argv.slice(1);
-  const probeResponse = JSON.parse(probeJson);
-  let sandboxReady = false;
-  let probePolicy;
+  const [workspace, mode] = process.argv.slice(1);
   let githubResponses = 0;
   const refresh = () => send({ id: "refresh", method: "account/chatgptAuthTokens/refresh", params: {} });
   const lookup = (id, args, threadId = "test-thread") => send({
@@ -30,24 +26,10 @@ const script = `
     const request = JSON.parse(line);
     const reply = (result) => send({ id: request.id, result });
     if (request.method === "initialize") reply({});
-    if (request.method === "command/exec") {
-      const { command, cwd, sandboxPolicy } = request.params;
-      if (
-        command.join(" ") !== "/bin/true" || cwd !== workspace ||
-        sandboxPolicy.type !== mode || sandboxPolicy.networkAccess !== true ||
-        (mode === "workspaceWrite" && (
-          sandboxPolicy.excludeSlashTmp !== true || sandboxPolicy.excludeTmpdirEnvVar !== true ||
-          sandboxPolicy.writableRoots[0] !== workspace ||
-          !sandboxPolicy.writableRoots[1].endsWith("/environment")
-        ))
-      ) throw new Error("Unexpected sandbox probe");
-      sandboxReady = probeResponse.result?.exitCode === 0;
-      probePolicy = sandboxPolicy;
-      send({ id: request.id, ...probeResponse });
-    }
+    // Without Codex's sandbox there is nothing to probe before login.
+    if (request.method === "command/exec") throw new Error("Unexpected command");
     if (request.method === "account/login/start") {
       if (
-        !sandboxReady ||
         request.params.type !== "chatgptAuthTokens" ||
         request.params.accessToken !== "old-access" ||
         request.params.refreshToken !== undefined
@@ -56,17 +38,18 @@ const script = `
     }
     if (request.method === "thread/start") {
       if (request.params.ephemeral !== true) throw new Error("Expected an ephemeral thread");
+      if (request.params.sandbox !== "danger-full-access") throw new Error("Threads run without Codex's sandbox");
       const tools = request.params.dynamicTools;
-      if (mode === "workspaceWrite" ? tools?.[0]?.name !== "tailos_github_get" : tools !== undefined)
+      if (mode === "repository" ? tools?.[0]?.name !== "tailos_github_get" : tools !== undefined)
         throw new Error("Unexpected GitHub tool registration");
       reply({ thread: { id: "test-thread" } });
     }
     if (request.method === "turn/start") {
-      if (JSON.stringify(request.params.sandboxPolicy) !== JSON.stringify(probePolicy))
-        throw new Error("Turn permissions must match the probed sandbox");
+      if (JSON.stringify(request.params.sandboxPolicy) !== JSON.stringify({ type: "dangerFullAccess" }))
+        throw new Error("Turns run without Codex's sandbox");
       const { input, outputSchema } = request.params;
       if (request.params.model !== undefined && (request.params.model !== "gpt-5.5" || request.params.effort !== "high")) throw new Error("Model and effort must reach the turn");
-      if (mode === "workspaceWrite") {
+      if (mode === "repository") {
         if (!input[0].text.includes("repository instructions and CI configuration") ||
             !input[0].text.includes("commands you ran and their results") ||
             input[0].text.includes("pnpm run"))
@@ -81,8 +64,8 @@ const script = `
         throw new Error("Unexpected turn input");
       }
       reply({});
-      lookup("blocked", { kind: "issue", number: 17 }, mode === "workspaceWrite" ? "other-thread" : "test-thread");
-      if (mode === "workspaceWrite") {
+      lookup("blocked", { kind: "issue", number: 17 }, mode === "repository" ? "other-thread" : "test-thread");
+      if (mode === "repository") {
         lookup("invalid", { kind: "issue", number: 17, repository: "other/repo" });
         lookup("issue", { kind: "issue", number: 17 });
         lookup("pull_request", { kind: "pull_request", number: 34 });
@@ -90,7 +73,7 @@ const script = `
     }
     if (request.id === "blocked") {
       if (request.error?.message !== "Request unavailable") throw new Error("Expected lookup rejection");
-      if (mode === "readOnly") refresh();
+      if (mode === "plain") refresh();
     }
     if (request.id === "invalid") {
       if (request.result?.success !== false) throw new Error("Expected invalid arguments to fail");
@@ -117,7 +100,7 @@ const script = `
       } } });
       send({ method: "item/completed", params: {
         threadId: "test-thread",
-        item: { type: "agentMessage", text: mode === "workspaceWrite"
+        item: { type: "agentMessage", text: mode === "repository"
           ? JSON.stringify({ reply: "Reply containing old-access", headline: "fix(api): handle refresh", sessionTitle: "Credential refresh" })
           : "Reply containing old-access" },
       } });
@@ -145,31 +128,20 @@ function testJob(): Extract<RunnerJob, { engine: "codex" }> {
   };
 }
 
-function launchStub(
-  mode: "readOnly" | "workspaceWrite",
-  probeResponse:
-    | { result: unknown }
-    | { error: { code: number; message: string } } = {
-    result: { exitCode: 0 },
-  },
-) {
+function launchStub(mode: "plain" | "repository") {
   return (cwd: string, workspace: string) =>
-    spawn(
-      process.execPath,
-      ["-e", script, workspace, mode, JSON.stringify(probeResponse)],
-      {
-        cwd,
-        detached: true,
-        stdio: ["pipe", "pipe", "ignore"],
-      },
-    );
+    spawn(process.execPath, ["-e", script, workspace, mode], {
+      cwd,
+      detached: true,
+      stdio: ["pipe", "pipe", "ignore"],
+    });
 }
 
-test.for(["readOnly", "workspaceWrite"] as const)(
+test.for(["plain", "repository"] as const)(
   "always allows network, scopes GitHub reads and answers refreshes with the placeholder (%s)",
   async (mode) => {
     const job = testJob();
-    if (mode === "workspaceWrite") {
+    if (mode === "repository") {
       job.checkout = {
         repository: "owner/repo",
         baseSha: "a".repeat(40),
@@ -217,82 +189,6 @@ test.for(["readOnly", "workspaceWrite"] as const)(
   },
 );
 
-test("rejects the job before login if Codex cannot start its command sandbox", async () => {
-  const agent = createCodexAgent(
-    launchStub("readOnly", { result: { exitCode: 1 } }),
-  );
-  await expect(
-    agent.run(testJob(), AbortSignal.timeout(10_000)),
-  ).rejects.toThrow(AgentSandboxUnavailable);
-});
-
-test.for([0, 1])(
-  "records sandbox probe output and exit code with credentials redacted (%s)",
-  async (exitCode) => {
-    const job = testJob();
-    job.diagnostics = {
-      traceId: `run/${job.runId}`,
-      parentSpanId: `run/${job.runId}`,
-      producerId: randomUUID(),
-      url: "https://tailos.example/diagnostics",
-      bearer: "b".repeat(64),
-      expiresAt: Date.now() + 60_000,
-    };
-    const sent: string[] = [];
-    const diagnostics = new RunnerDiagnostics(job, async (_url, init) => {
-      sent.push(String(init?.body));
-      return new Response(null, { status: 204 });
-    });
-    const agent = createCodexAgent(
-      launchStub("readOnly", {
-        result: {
-          exitCode,
-          stdout: `probe output ${job.access.accessToken}`,
-          stderr: `bwrap: execvp codex-linux-sandbox: No such file or directory`,
-        },
-      }),
-      async () => Response.json({ ...job.access, accessToken: "new-access" }),
-    );
-    try {
-      const result = agent.run(
-        job,
-        AbortSignal.timeout(10_000),
-        undefined,
-        diagnostics,
-      );
-      if (exitCode === 0) await result;
-      else await expect(result).rejects.toThrow(AgentSandboxUnavailable);
-    } finally {
-      await diagnostics.finish();
-    }
-    expect(sent.join("")).not.toContain(job.access.accessToken);
-    const records = sent.flatMap(
-      (packet) => parseDiagnosticBatch(JSON.parse(packet)).records,
-    );
-    const probe = records.find(
-      (record) =>
-        record.attributes.operation === "sandbox" &&
-        record.name === "span.finished",
-    );
-    expect(probe?.attributes.exitCode).toBe(exitCode);
-    expect(probe?.attributes.outcome).toBe(
-      exitCode === 0 ? "succeeded" : "failed",
-    );
-    expect(JSON.parse(probe?.body ?? "null")).toEqual({
-      stdout: "probe output [REDACTED]",
-      stderr: "bwrap: execvp codex-linux-sandbox: No such file or directory",
-    });
-    expect(
-      records.some(
-        (record) =>
-          record.name === "span.started" &&
-          record.spanId === probe?.spanId &&
-          JSON.parse(record.body ?? "null")?.command?.[0] === "/bin/true",
-      ),
-    ).toBe(true);
-  },
-);
-
 test("records effective input and command results without refreshed credentials", async () => {
   const job = testJob();
   job.diagnostics = {
@@ -308,7 +204,7 @@ test("records effective input and command results without refreshed credentials"
     sent.push(String(init?.body));
     return new Response(null, { status: 204 });
   });
-  const agent = createCodexAgent(launchStub("readOnly"), async () =>
+  const agent = createCodexAgent(launchStub("plain"), async () =>
     Response.json({
       ...job.access,
       accessToken: "new-access",
@@ -366,8 +262,7 @@ for (const dir of ["home", "tmp", "runtime", "cache", "tools/bin"]) {
   fs.writeFileSync(path.join(environment, dir, "probe"), "writable");
 }
 fs.writeFileSync(${JSON.stringify(capture)}, JSON.stringify({ shellEnvironment, env }));
-process.argv = ["node", ${JSON.stringify(process.cwd())}, "workspaceWrite", JSON.stringify({ result: { exitCode: 1 } })];
-${script}`,
+process.exit(1);`,
     { mode: 0o755 },
   );
   vi.stubEnv("PATH", [fixture, process.env.PATH].join(delimiter));
@@ -385,7 +280,7 @@ ${script}`,
 
   await expect(
     createCodexAgent().run(job, AbortSignal.timeout(10_000), process.cwd()),
-  ).rejects.toThrow(AgentSandboxUnavailable);
+  ).rejects.toThrow();
 
   const { shellEnvironment, env } = JSON.parse(await readFile(capture, "utf8"));
   const environment = dirname(shellEnvironment.HOME);
@@ -409,26 +304,6 @@ ${script}`,
   await expect(stat(dirname(environment))).rejects.toMatchObject({
     code: "ENOENT",
   });
-});
-
-test("preserves an RPC rejection from the sandbox probe", async () => {
-  const agent = createCodexAgent(
-    launchStub("readOnly", {
-      error: { code: -32601, message: "Method not found" },
-    }),
-  );
-  await expect(
-    agent.run(testJob(), AbortSignal.timeout(10_000)),
-  ).rejects.toThrow("Codex app-server rejected a request");
-});
-
-test("reports an invalid probe response as a protocol failure", async () => {
-  const agent = createCodexAgent(
-    launchStub("readOnly", { result: { exitCode: "1" } }),
-  );
-  await expect(
-    agent.run(testJob(), AbortSignal.timeout(10_000)),
-  ).rejects.toThrow(ValiError);
 });
 
 test("a planning Routine's turn writes like any other Turn and may answer with questions alone", async () => {
@@ -456,18 +331,14 @@ test("a planning Routine's turn writes like any other Turn and may answer with q
       const r = JSON.parse(line);
       const reply = result => send({ id: r.id, result });
       if (r.method === "initialize" || r.method === "account/login/start") reply({});
-      if (r.method === "command/exec") {
-        if (r.params.sandboxPolicy.type !== "workspaceWrite" || r.params.sandboxPolicy.networkAccess !== true) process.exit(1);
-        reply({ exitCode: 0 });
-      }
       if (r.method === "thread/start") {
-        if (r.params.sandbox !== "workspace-write" || r.params.dynamicTools[0].name !== "tailos_github_get" || r.params.approvalPolicy !== "never") process.exit(1);
+        if (r.params.sandbox !== "danger-full-access" || r.params.dynamicTools[0].name !== "tailos_github_get" || r.params.approvalPolicy !== "never") process.exit(1);
         reply({ thread: { id: "plan" } });
       }
       if (r.method === "turn/start") {
         const text = r.params.input[0].text;
         if (!text.includes("Accepted answer") || /read-only|planPresented|needsAnswer/.test(text)) process.exit(1);
-        if (r.params.sandboxPolicy.type !== "workspaceWrite" || JSON.stringify(r.params.outputSchema.required) !== JSON.stringify(["reply", "sessionTitle"])) process.exit(1);
+        if (r.params.sandboxPolicy.type !== "dangerFullAccess" || JSON.stringify(r.params.outputSchema.required) !== JSON.stringify(["reply", "sessionTitle"])) process.exit(1);
         reply({});
         send({ method: "item/completed", params: { threadId: "plan", item: { type: "agentMessage", text: JSON.stringify({ reply: "Which API?", sessionTitle: null }) } } });
         send({ method: "turn/completed", params: { threadId: "plan", turn: { status: "completed" } } });
@@ -553,7 +424,6 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", li
   const r = JSON.parse(line);
   const respond = result => send({ id: r.id, result });
   if (r.method === "initialize" || r.method === "account/login/start") respond({});
-  if (r.method === "command/exec") respond({ exitCode: 0 });
   if (r.method === "thread/start") {
     assert.equal(r.params.dynamicTools[0].name, "tailos_github_get");
     respond({ thread: { id: "source" } });
@@ -679,7 +549,6 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
   const r = JSON.parse(line);
   const respond = result => send({ id: r.id, result });
   if (r.method === "initialize" || r.method === "account/login/start") respond({});
-  if (r.method === "command/exec") respond({ exitCode: 0 });
   if (r.method === "thread/start") {
     assert.equal(++threads, 1);
     assert.equal(r.params.approvalPolicy, "never");
@@ -693,7 +562,7 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
     assert.equal(r.params.outputSchema, undefined);
   }
   if (turns.length > 0) {
-    assert.deepEqual(r.params.sandboxPolicy, { type: "readOnly" });
+    assert.deepEqual(r.params.sandboxPolicy, { type: "dangerFullAccess" });
     assert.match(r.params.input[0].text, /8000 limit/);
     assert.match(r.params.input[0].text, /7000/);
     assert.match(r.params.input[0].text, /Do not investigate again/);
@@ -911,7 +780,7 @@ test("an aborted revision stops the agent and cleans up its workspace", async (t
 test("explicit model and effort reach Codex and unsupported selections fail before starting a turn", async () => {
   for (const model of ["gpt-5.5", "unsupported-model"]) {
     const job = { ...testJob(), model, effort: "high" };
-    const agent = createCodexAgent(launchStub("readOnly"), async () =>
+    const agent = createCodexAgent(launchStub("plain"), async () =>
       Response.json({ ...job.access, accessToken: "new-access" }),
     );
     const controller = new AbortController();
@@ -940,7 +809,6 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const r = JSON.parse(line);
   const respond = (result) => send({ id: r.id, result });
   if (r.method === "initialize" || r.method === "account/login/start") respond({});
-  if (r.method === "command/exec") respond({ exitCode: 0 });
   if (r.method === "thread/start") respond({ thread: { id: "failing-thread" } });
   if (r.method !== "turn/start") return;
   respond({});
@@ -1089,7 +957,6 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   send({ method: "log", params: r });
   const respond = (result) => send({ id: r.id, result });
   if (r.method === "initialize" || r.method === "account/login/start") respond({});
-  if (r.method === "command/exec") respond({ exitCode: 0 });
   if (r.method === "thread/resume") {
     if (${resumable} && r.params.threadId === "saved-thread" && fs.existsSync(saved)) {
       thread = { id: "saved-thread", path: saved };
@@ -1229,9 +1096,8 @@ test.for([
   },
 );
 
-test("lets an implementation write its git directory, and answers a retired tool", async () => {
+test("answers a retired tool", async () => {
   const job = replyJob("repository");
-  const gitDir = "/tmp/tailos-git-test";
   const agent = createCodexAgent((directory) =>
     spawn(
       process.execPath,
@@ -1244,7 +1110,6 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", li
   const r = JSON.parse(line);
   const respond = result => send({ id: r.id, result });
   if (r.method === "initialize" || r.method === "account/login/start") respond({});
-  if (r.method === "command/exec") respond({ exitCode: 0 });
   if (r.method === "thread/start") {
     assert.deepEqual(r.params.dynamicTools.map(tool => tool.name), ["tailos_github_get"]);
     respond({ thread: { id: "work" } });
@@ -1252,7 +1117,6 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", li
   if (r.method === "turn/start") {
     assert.ok(r.params.input[0].text.includes("git and gh are signed in"));
     assert.ok(!r.params.input[0].text.includes("tailos_publish"));
-    assert.ok(r.params.sandboxPolicy.writableRoots.includes(${JSON.stringify(gitDir)}));
     respond({});
     // A conversation from before may still call the publication tool.
     send({ id: "retired", method: "item/tool/call", params: {
@@ -1268,14 +1132,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", li
       { cwd: directory, detached: true, stdio: ["pipe", "pipe", "ignore"] },
     ),
   );
-  const result = await agent.run(
-    job,
-    AbortSignal.timeout(5000),
-    process.cwd(),
-    undefined,
-    undefined,
-    gitDir,
-  );
+  const result = await agent.run(job, AbortSignal.timeout(5000), process.cwd());
   const retired = JSON.parse(result.reply);
   expect(retired).toMatchObject({ success: false });
   expect(retired.contentItems[0].text).toContain("git and gh");

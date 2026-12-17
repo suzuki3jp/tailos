@@ -1,29 +1,22 @@
-import { execFile } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
   readdir,
   readFile,
-  realpath,
   rm,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { dirname, join } from "node:path";
 import type {
   EffortLevel,
-  HookCallback,
   McpServerConfig,
   Options,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { Diagnostics } from "@tailos/core/diagnostics";
 import { supportsSelection } from "@tailos/core/models";
 import * as v from "valibot";
-import {
-  AgentSandboxUnavailable,
-  type AgentAdapter,
-  type Conversation,
-} from "@/agent.ts";
+import type { AgentAdapter, Conversation } from "@/agent.ts";
 import {
   agentPrompt,
   replySchema,
@@ -40,7 +33,6 @@ import {
   continuityNotice,
   lostConversationNotice,
 } from "@/continuity-notice.ts";
-import { startEgressProxy } from "@/egress.ts";
 import {
   agentCommandEnvironment,
   prepareAgentEnvironment,
@@ -64,10 +56,6 @@ export type ClaudeRuntime = {
     options: Options;
   }): AsyncIterable<unknown> & { close?(): void };
   tailosServer(tools: TailosTools): McpServerConfig;
-  // Whether the command sandbox can start in this environment.
-  sandboxAvailable(signal: AbortSignal): Promise<boolean>;
-  // The forward proxy that commands reach the internet through.
-  startProxy(): Promise<{ port: number; close(): Promise<void> }>;
 };
 
 const tailosServerName = "tailos";
@@ -84,26 +72,6 @@ export const loadClaudeRuntime = async (): Promise<ClaudeRuntime> => {
   ]);
   return {
     query: sdk.query,
-    startProxy: () => startEgressProxy(),
-    // Claude Code checks that bubblewrap is installed, not that it can create
-    // namespaces here. Without this check every command of the Run would fail.
-    sandboxAvailable: (signal) =>
-      new Promise((resolve) => {
-        execFile(
-          "bwrap",
-          [
-            "--unshare-user",
-            "--unshare-pid",
-            "--unshare-net",
-            "--ro-bind",
-            "/",
-            "/",
-            "/bin/true",
-          ],
-          { signal, timeout: 5_000 },
-          (error) => resolve(!error),
-        );
-      }),
     tailosServer: ({ read }) =>
       sdk.createSdkMcpServer({
         name: tailosServerName,
@@ -173,7 +141,6 @@ const messageSchema = v.object({
   is_error: v.optional(v.boolean()),
   result: v.optional(v.string()),
   structured_output: v.optional(v.unknown()),
-  startup_failure_reason: v.optional(v.string()),
   num_turns: v.optional(v.number()),
   duration_ms: v.optional(v.number()),
   total_cost_usd: v.optional(v.number()),
@@ -182,76 +149,7 @@ const messageSchema = v.object({
   errors: v.optional(v.array(v.string())),
 });
 
-const toolInputSchema = v.object({
-  command: v.optional(v.string()),
-  file_path: v.optional(v.string()),
-  notebook_path: v.optional(v.string()),
-  path: v.optional(v.string()),
-  pattern: v.optional(v.string()),
-});
-
-// Resolves symbolic links in the existing part of a path, so a link inside the
-// workspace cannot name a file outside it.
-async function canonicalPath(path: string) {
-  const rest: string[] = [];
-  for (let current = path; ;) {
-    try {
-      return join(await realpath(current), ...rest);
-    } catch {
-      const parent = dirname(current);
-      if (parent === current) return path;
-      rest.unshift(basename(current));
-      current = parent;
-    }
-  }
-}
-
-// Claude Code's sandbox confines Bash only. Its file tools run with the
-// Runner's own access, so this hook keeps them inside the given directories.
-export function createFileGuard(cwd: string, roots: string[]): HookCallback {
-  const allowed = Promise.all(roots.map(canonicalPath));
-  const deny = (reason: string) => ({
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse" as const,
-      permissionDecision: "deny" as const,
-      permissionDecisionReason: reason,
-    },
-  });
-  return async (hook) => {
-    if (hook.hook_event_name !== "PreToolUse") return {};
-    const input = v.safeParse(toolInputSchema, hook.tool_input);
-    let target: string | undefined;
-    switch (hook.tool_name) {
-      case "Read":
-      case "Edit":
-      case "Write":
-        target = input.success ? input.output.file_path : undefined;
-        break;
-      case "NotebookEdit":
-        target = input.success ? input.output.notebook_path : undefined;
-        break;
-      case "Glob":
-      case "Grep": {
-        if (!input.success) break;
-        const pattern = input.output.pattern ?? "";
-        if (
-          hook.tool_name === "Glob" &&
-          (isAbsolute(pattern) || pattern.split(/[\\/]/).includes(".."))
-        )
-          return deny("Search patterns must stay inside the workspace");
-        target = input.output.path ?? cwd;
-        break;
-      }
-      default:
-        return {};
-    }
-    if (target === undefined) return deny("Missing file path");
-    const path = await canonicalPath(resolve(cwd, target));
-    for (const root of await allowed)
-      if (path === root || path.startsWith(root + sep)) return {};
-    return deny("File access is limited to the workspace");
-  };
-}
+const toolInputSchema = v.object({ command: v.optional(v.string()) });
 
 function recordMessage(
   message: v.InferOutput<typeof messageSchema>,
@@ -376,11 +274,10 @@ export function createClaudeAgent(
   http = fetch,
 ): AgentAdapter {
   return {
-    async run(job, signal, cwd, diagnostics, conversation, gitDir) {
+    async run(job, signal, cwd, diagnostics, conversation) {
       if (job.engine !== "claude") throw new Error("Invalid Claude job");
       const root = await mkdtemp(join(tmpdir(), "tailos-claude-"));
-      // Outside the Agent's writable roots, and rebuilt every Turn: only the
-      // conversation itself is carried over.
+      // Rebuilt every Turn: only the conversation itself is carried over.
       const configDirectory = join(root, "config");
       const environment = join(root, "environment");
       let sessionId: string | undefined;
@@ -415,7 +312,6 @@ export function createClaudeAgent(
               sessionId = id;
             },
           },
-          gitDir,
         );
       } finally {
         // Kept for the Session's next Turn, whether this one succeeded or not.
@@ -455,7 +351,6 @@ async function runTurns(
   http: typeof fetch,
   diagnostics?: Diagnostics,
   continuity?: TurnContinuity,
-  gitDir?: string,
 ) {
   if (job.githubContext && !job.checkout)
     throw new Error("GitHub context requires a repository checkout");
@@ -478,8 +373,6 @@ async function runTurns(
     JSON.stringify({
       engine: "claude",
       version: process.env.TAILOS_CLAUDE_AGENT_SDK_VERSION ?? "unknown",
-      sandbox: writable ? "workspace-write" : "read-only",
-      ...(writable && { commandNetwork: "proxied" }),
     }),
   );
   const toolSpans = new Map<string, string>();
@@ -522,21 +415,12 @@ async function runTurns(
     DISABLE_AUTOUPDATER: "1",
     CLAUDE_AGENT_SDK_CLIENT_APP: "tailos/0.1.0",
   };
-  const fileGuard = createFileGuard(cwd, [cwd, environment]);
   let sessionId: string | undefined;
   let resume = continuity?.resume;
   let lostConversation = continuity?.lostConversation ?? false;
   let agentSucceeded = false;
   let agentError: unknown;
-  let proxy: Awaited<ReturnType<ClaudeRuntime["startProxy"]>> | undefined;
   try {
-    if (writable) proxy = await runtime.startProxy();
-    if (writable && !(await runtime.sandboxAvailable(signal))) {
-      signal.throwIfAborted();
-      throw new AgentSandboxUnavailable(
-        "Claude Code command sandbox unavailable",
-      );
-    }
     const result = await runAgentTurns({
       job,
       signal,
@@ -576,7 +460,6 @@ async function runTurns(
     agentError = error;
     throw error;
   } finally {
-    await proxy?.close();
     if (agentSpan)
       diagnostics?.end(
         agentSpan,
@@ -621,30 +504,6 @@ async function runTurns(
               mcpServers: tailosToolNames.length
                 ? { [tailosServerName]: runtime.tailosServer(tailosTools) }
                 : {},
-              hooks: { PreToolUse: [{ hooks: [fileGuard] }] },
-              ...(writable && {
-                sandbox: {
-                  enabled: true,
-                  // Never run a command outside the sandbox.
-                  failIfUnavailable: true,
-                  allowUnsandboxedCommands: false,
-                  autoAllowBashIfSandboxed: true,
-                  // The Agent commits, so it writes the git directory too.
-                  filesystem: {
-                    allowWrite: [cwd, environment, ...(gitDir ? [gitDir] : [])],
-                  },
-                  // Claude Code cannot allow every host itself, so
-                  // commands reach the internet through Tailos's proxy,
-                  // which is not checked against these lists. The strict
-                  // empty list keeps the repository's own domains and
-                  // every other route closed.
-                  network: {
-                    httpProxyPort: proxy!.port,
-                    allowedDomains: [],
-                    strictAllowlist: true,
-                  },
-                },
-              }),
             }
           : // Revisions may only summarize the existing answer.
             { resume: sessionId, tools: [], skills: [], mcpServers: {} }),
@@ -682,10 +541,6 @@ async function runTurns(
   }
 
   function answer(outcome: v.InferOutput<typeof messageSchema>) {
-    if (outcome.startup_failure_reason === "sandbox_required_unavailable")
-      throw new AgentSandboxUnavailable(
-        "Claude Code command sandbox unavailable",
-      );
     if (outcome.subtype !== "success" || outcome.is_error)
       throw new Error("Claude Code turn failed");
     if (githubReader && !githubReader.isSourceRead())

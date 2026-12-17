@@ -13,11 +13,7 @@ import type { RunnerJob } from "@tailos/core/runner";
 import * as v from "valibot";
 import type { Diagnostics } from "@tailos/core/diagnostics";
 import { supportsCodexSelection } from "@tailos/core/models";
-import {
-  AgentSandboxUnavailable,
-  type AgentAdapter,
-  type Conversation,
-} from "@/agent.ts";
+import type { AgentAdapter, Conversation } from "@/agent.ts";
 import { rolloutPath } from "@/continuity.ts";
 import { continuityNotice } from "@/continuity-notice.ts";
 import { agentPrompt, replySchema, runAgentTurns } from "@/agent-turns.ts";
@@ -47,11 +43,6 @@ const threadSchema = v.object({
   }),
   model: v.optional(v.string()),
   modelProvider: v.optional(v.string()),
-});
-const sandboxProbeSchema = v.object({
-  exitCode: v.pipe(v.number(), v.safeInteger()),
-  stdout: v.optional(v.string()),
-  stderr: v.optional(v.string()),
 });
 const messageSchema = v.object({
   threadId: v.string(),
@@ -145,10 +136,6 @@ const launchCodex: LaunchCodex = (directory, workspace, environment) => {
       "check_for_update_on_startup=false",
       "-c",
       "features.plugins=false",
-      "-c",
-      "sandbox_workspace_write.exclude_slash_tmp=true",
-      "-c",
-      "sandbox_workspace_write.exclude_tmpdir_env_var=true",
       ...Object.entries(shellEnvironment).flatMap(([name, value]) => [
         "-c",
         `shell_environment_policy.set.${name}=${JSON.stringify(value)}`,
@@ -177,11 +164,10 @@ export function createCodexAgent(
   http = fetch,
 ): AgentAdapter {
   return {
-    async run(job, signal, cwd, diagnostics, conversation, gitDir) {
+    async run(job, signal, cwd, diagnostics, conversation) {
       if (job.engine !== "codex") throw new Error("Invalid Codex job");
       const root = await mkdtemp(join(tmpdir(), "tailos-codex-"));
-      // Outside the Agent's writable roots, and rebuilt every Turn: only the
-      // conversation itself is carried over.
+      // Rebuilt every Turn: only the conversation itself is carried over.
       const directory = join(root, "codex");
       const environment = job.checkout ? join(root, "environment") : undefined;
       let thread: { id: string; path?: string } | undefined;
@@ -205,7 +191,6 @@ export function createCodexAgent(
           job,
           signal,
           http,
-          environment,
           diagnostics,
           conversation && {
             ...conversation,
@@ -215,7 +200,6 @@ export function createCodexAgent(
               thread = started;
             },
           },
-          gitDir,
         );
       } finally {
         // Codex may not report the path of a resumed thread: it is where
@@ -268,28 +252,17 @@ async function runTurn(
   job: Extract<RunnerJob, { engine: "codex" }>,
   signal: AbortSignal,
   http: typeof fetch,
-  environment?: string,
   diagnostics?: Diagnostics,
   conversation?: Conversation & {
     started(thread: { id: string; path?: string }): void;
     /** The previous Turn ran on another Model Provider. */
     foreign?: boolean;
   },
-  gitDir?: string,
 ) {
-  // Commands may always reach the internet: GitHub credentials are added
-  // outside the container, so none are here to send. Every repository Turn
-  // may write its work: what it does is up to its prompt.
-  const sandboxPolicy = environment
-    ? {
-        type: "workspaceWrite" as const,
-        // The Agent commits, so it writes the git directory too.
-        writableRoots: [cwd, environment, ...(gitDir ? [gitDir] : [])],
-        networkAccess: true,
-        excludeSlashTmp: true,
-        excludeTmpdirEnvVar: true,
-      }
-    : { type: "readOnly" as const, networkAccess: true };
+  // The Session's container is the only isolation: commands run without
+  // Codex's sandbox. GitHub and model credentials are added outside the
+  // container, so none are here to send.
+  const sandboxPolicy = { type: "dangerFullAccess" as const };
   const rpc = new CodexRpc(child);
   if (job.githubContext && !job.checkout) {
     rpc.close();
@@ -315,7 +288,7 @@ async function runTurn(
     JSON.stringify({
       engine: "codex",
       version: process.env.TAILOS_CODEX_VERSION ?? "unknown",
-      sandbox: job.checkout ? "workspace-write" : "read-only",
+      sandbox: "danger-full-access",
     }),
   );
   let agentSucceeded = false;
@@ -481,38 +454,6 @@ async function runTurn(
   try {
     signal.throwIfAborted();
     await initialize(rpc);
-    const sandboxSpan = diagnostics?.start(
-      "sandbox",
-      JSON.stringify({ command: ["/bin/true"], cwd }),
-      agentSpan,
-    );
-    let probe;
-    try {
-      probe = v.parse(
-        sandboxProbeSchema,
-        await rpc.call("command/exec", {
-          command: ["/bin/true"],
-          cwd,
-          timeoutMs: 5_000,
-          sandboxPolicy,
-        }),
-      );
-    } catch (error) {
-      if (sandboxSpan) diagnostics?.end(sandboxSpan, { outcome: "failed" });
-      throw error;
-    }
-    if (sandboxSpan)
-      diagnostics?.end(
-        sandboxSpan,
-        {
-          outcome: probe.exitCode === 0 ? "succeeded" : "failed",
-          exitCode: probe.exitCode,
-        },
-        JSON.stringify({ stdout: probe.stdout, stderr: probe.stderr }),
-      );
-    if (probe.exitCode !== 0) {
-      throw new AgentSandboxUnavailable("Codex command sandbox unavailable");
-    }
     await rpc.call("account/login/start", {
       type: "chatgptAuthTokens",
       ...loginParams(),
@@ -523,7 +464,7 @@ async function runTurn(
       cwd,
       ...(job.model && { model: job.model }),
       approvalPolicy: "never",
-      sandbox: job.checkout ? "workspace-write" : "read-only",
+      sandbox: "danger-full-access",
     };
     const lostWork = conversation?.lost ?? false;
     let lostConversation = conversation?.foreign ?? false;
@@ -586,7 +527,7 @@ async function runTurn(
         agentPrompt(job, githubTool.name),
       sensitive,
       failure: () => failure,
-      async turn(prompt, revision, timeoutMs) {
+      async turn(prompt, _revision, timeoutMs) {
         reply = "";
         // Arm a new completion before turn/start: notifications can arrive
         // before the RPC response. Never reuse a previous turn's reply or
@@ -609,9 +550,7 @@ async function runTurn(
             threadId,
             ...(job.model && { model: job.model }),
             ...(job.effort && { effort: job.effort }),
-            // Revisions may only summarize the existing answer, never edit code.
-            sandboxPolicy:
-              revision === 0 ? sandboxPolicy : { type: "readOnly" },
+            sandboxPolicy,
             input: [{ type: "text", text: prompt, text_elements: [] }],
             ...(outputSchema && { outputSchema }),
           });

@@ -2,7 +2,7 @@
 schema: 1
 id: PDR-20261129-claude-tools-every-turn
 key: agent.claude.plan-mode-commands
-status: accepted
+status: superseded
 date: "2026-11-29"
 areas: [agent, plan]
 keywords: [Claude Code, plan, 計画, 読み取り専用, コマンド, Bash, Edit, Write, ツール, サンドボックス]

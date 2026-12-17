@@ -139,7 +139,7 @@ function SelectItem({ id, label, description, disabled }: SelectOption) {
       textValue={label}
       isDisabled={disabled}
       data-slot="select-item"
-      className="group/option relative flex w-full cursor-default items-center rounded-md py-1 pr-8 pl-1.5 text-sm outline-none select-none data-disabled:opacity-50 data-focused:bg-accent data-focused:text-accent-foreground"
+      className="group/option relative flex w-full items-center rounded-md py-1 pr-8 pl-1.5 text-sm outline-none select-none data-disabled:cursor-default data-disabled:opacity-50 data-focused:bg-accent data-focused:text-accent-foreground"
     >
       <span className="flex min-w-0 flex-col gap-1 wrap-anywhere">
         <Text slot="label">{label}</Text>

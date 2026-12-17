@@ -21,6 +21,7 @@
       "database_id": "00000000-0000-0000-0000-000000000000",
     },
   ],
+  "browser": { "binding": "BROWSER" },
   "r2_buckets": [
     { "binding": "RUN_ARTIFACTS", "bucket_name": "tailos-run-artifacts" },
   ],

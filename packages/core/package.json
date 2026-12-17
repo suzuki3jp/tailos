@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./auth": "./src/auth.ts",
+    "./browser": "./src/browser.ts",
     "./models": "./src/models.ts",
     "./run-status": "./src/run-status.ts",
     "./runner": "./src/runner.ts",

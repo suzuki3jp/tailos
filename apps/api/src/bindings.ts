@@ -34,6 +34,10 @@ export interface RunnerControl {
     runId: string | undefined,
     accessVersion: string,
   ): Promise<void>;
+  /** The current Turn's Browser Run session, acquired on first use. */
+  browserSession(): Promise<string | null>;
+  /** Forwards a request for one of the Session's dev servers. */
+  fetch(request: Request): Promise<Response>;
 }
 
 export interface SessionStreamControl {
@@ -55,9 +59,21 @@ export type RunArtifactsBucket = {
   }>;
 };
 
+/** The part of the Browser Run binding that the Runner's browser uses. */
+export type BrowserBinding = {
+  acquire(options: {
+    keepAlive?: number;
+    outboundByHost?: Record<string, Fetcher>;
+  }): Promise<{ sessionId: string }>;
+  connectSession(sessionId: string): Promise<{ webSocket: Fetcher }>;
+  getSession(sessionId: string): Promise<{ endTime?: number } | null>;
+  closeSession(sessionId: string): Promise<unknown>;
+};
+
 export type Bindings = BrowserApiOrigins & {
   DB: D1Database;
   RUN_ARTIFACTS?: RunArtifactsBucket;
+  BROWSER?: BrowserBinding;
   RUNNER?: {
     getByName(name: string): RunnerControl;
     get(id: DurableObjectId): RunnerControl;

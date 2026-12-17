@@ -46,6 +46,36 @@ const sendJob = (origin: string, job: RunnerJob, bearer = key) =>
     body: JSON.stringify(job),
   });
 
+test("forwards dev server requests only for the controller", async (t) => {
+  const origin = await listen(t);
+  const devServer = `${origin}/dev-server/4200/`;
+  const asController = { headers: { "X-Tailos-Runner": `Bearer ${key}` } };
+  // No controller yet: nothing is forwarded.
+  expect((await fetch(devServer, asController)).status).toBe(401);
+  const job: RunnerJob = {
+    version: 1,
+    engine: "fake",
+    runId: crypto.randomUUID(),
+    prompt: "Start",
+    deadlineAt: Date.now() + 60_000,
+  };
+  expect((await sendJob(origin, job)).status).toBe(202);
+  // The key travels in its own header, not the page's Authorization.
+  expect((await fetch(devServer, control)).status).toBe(401);
+  expect(
+    (
+      await fetch(devServer, {
+        headers: { "X-Tailos-Runner": `Bearer ${"d".repeat(64)}` },
+      })
+    ).status,
+  ).toBe(401);
+  expect((await fetch(devServer, asController)).status).not.toBe(401);
+  // Only the fixed ports are forwarded.
+  expect((await fetch(`${origin}/dev-server/8080/`, asController)).status).toBe(
+    404,
+  );
+});
+
 test("serves the internal health endpoint", async (t) => {
   const origin = await listen(t);
   const health = await fetch(`${origin}/health`);

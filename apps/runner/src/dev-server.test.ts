@@ -124,6 +124,27 @@ test("shows the dev server its own localhost, and the browser its hostnames", as
   });
 });
 
+test("ends the dev server request when the browser leaves", async (t) => {
+  let closed: () => void;
+  const upstreamClosed = new Promise<void>((resolve) => (closed = resolve));
+  // An endless event stream, as some dev servers keep for reloading.
+  const server = createServer((incoming, response) => {
+    incoming.on("close", () => closed());
+    response.writeHead(200, { "Content-Type": "text/event-stream" });
+    response.write("data: ready\n\n");
+  });
+  const port = await listen(t, server);
+  const forwarding = await forwarder(t, port);
+
+  const controller = new AbortController();
+  const response = await fetch(`http://127.0.0.1:${forwarding}/events`, {
+    signal: controller.signal,
+  });
+  expect(response.status).toBe(200);
+  controller.abort();
+  await upstreamClosed;
+});
+
 test("answers 502 when nothing listens on the port", async (t) => {
   const closed = createServer();
   const port = await listen(t, closed);

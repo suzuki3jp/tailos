@@ -751,8 +751,10 @@ export class RunnerContainer
       !(await this.ctx.storage.get<boolean>(agentEgressClosed));
     if (!browser || !sessionId || !(await open())) return null;
     const known = await this.ctx.storage.get<string>(browserSessionStorage);
+    // Only a browser known to have ended is replaced: one that cannot be
+    // looked up now may still be open, and a second would be left behind.
     if (known) {
-      const session = await browser.getSession(known).catch(() => null);
+      const session = await browser.getSession(known);
       if (session && !session.endTime) return known;
     }
     // The browser reaches the dev servers through the Session's Runner.

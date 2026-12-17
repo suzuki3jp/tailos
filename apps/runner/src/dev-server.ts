@@ -88,6 +88,10 @@ export function forwardDevServer(
       reply.pipe(response);
     },
   );
+  // A browser that leaves, as from an endless event stream, ends the request.
+  response.on("close", () => {
+    if (!response.writableFinished) upstream.destroy();
+  });
   upstream.on("error", () => {
     if (response.headersSent) response.destroy();
     else

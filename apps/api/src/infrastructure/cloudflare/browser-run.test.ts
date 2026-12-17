@@ -188,6 +188,20 @@ test("acquires a new browser once the previous one closed", async () => {
   expect(values.get("browserSession")).toBe("browser-1");
 });
 
+test("keeps the browser it cannot look up rather than acquiring another", async () => {
+  const values = turn();
+  values.set("browserSession", "browser-0");
+  const browser = browserBinding();
+  browser.getSession.mockRejectedValueOnce(new Error("unavailable"));
+  const { runner: container } = runner(values, browser);
+
+  await expect(container.browserSession()).rejects.toThrow("unavailable");
+  expect(browser.acquire).not.toHaveBeenCalled();
+  expect(values.get("browserSession")).toBe("browser-0");
+  // The next connection uses it again once it can be looked up.
+  expect(await container.browserSession()).toBe("browser-0");
+});
+
 test("gives no browser after the Turn, and closes one acquired as it ended", async () => {
   const browser = browserBinding();
   const ended = turn();

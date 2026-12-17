@@ -6,7 +6,7 @@
 
 | PDR | この計画への適用 |
 | --- | --- |
-| [ブラウザ](../pdr/records/PDR-20261208-agent-browser-run.md) | すべての Turn で使える。Playwright MCP、トークンを置かない中継、外部通信の許可、1 Turn 1 セッション、`keepAlive` 20 分 |
+| [ブラウザ](../pdr/records/PDR-20261208-agent-browser-run.md) | すべての Turn で使える。Playwright MCP、トークンを置かない中継、外部通信の許可、1 Turn 1 セッション、`keepAlive` 20 分、dev server は固定の 8 ポート |
 | [Agent のサンドボックス](../pdr/records/PDR-20261217-agent-sandbox-container-boundary.md) | Codex・Claude Code のサンドボックスを使わない。dev server は Agent が普通のコマンドで起動し、コンテナの `localhost` で届く |
 | [PR の画像](../pdr/records/PDR-20261208-pr-screenshot-images.md) | この計画では実装しない（suzuki3jp/tailos#235） |
 
@@ -16,9 +16,11 @@
 Agent ─MCP─▶ Playwright MCP（コンテナ内、エンジンのサンドボックスの外）
   ─CDP ws://browser.tailos.internal ─(interceptOutboundHttp)─▶ BrowserRunEgress（props: sessionId）
   ─▶ RunnerContainer DO：Turn で最初の接続時に acquire、Turn の終わりに close
-Browser Run ─http://localhost:<port> ─(outboundByHost)─▶ DevServerIngress（props: sessionId）
+Browser Run ─http://<port>.dev.tailos.internal ─(outboundByHost)─▶ DevServerIngress（props: sessionId）
   ─▶ DO ─getTcpPort(8080)─▶ Runner ─▶ 127.0.0.1:<port>（Agent が起動した dev server）
 ```
+
+- CDP の WebSocket と dev server の WebSocket（HMR など）は、受け取った WebSocket をそのまま返すと Upgrade ヘッダーが欠けて接続できない。Worker 側で `WebSocketPair` を作って中継する（PoC で確認）。
 
 - 既存の `BrowserApiProxy`（Web から API への転送）と紛らわしいので、新しい entrypoint には `BrowserRun` / `DevServer` を名前に含める。
 - 既存の GitHub・モデルの横取りと同じく、props には `sessionId` だけを渡し、その時点の Run を DO に問い合わせる。
@@ -27,11 +29,13 @@ Browser Run ─http://localhost:<port> ─(outboundByHost)─▶ DevServerIngres
 
 利用者の Routine の指示や対象リポジトリの設定、Agent の会話の記録に残るものは、変えると既存の指示が壊れる。ここだけは先に決めてレビューする。
 
-### 1. ブラウザから見た dev server の URL：`http://localhost:<実際のポート>`
+### 1. ブラウザから見た dev server の URL：`http://<ポート>.dev.tailos.internal`
 
-- Agent が `curl` で叩く URL と、ブラウザで開く URL を同じにする。人間のローカル開発と同じなので、対象リポジトリの README や設定がそのまま通じる。
-- `localhost` は HTTP でも secure context になる。別のホスト名（`http://3000.dev.tailos.internal` など）にすると、`Secure` 属性の Cookie、`crypto.subtle`、Service Worker などが動かず、Vite や Next の Host チェック、CORS、OAuth のコールバック URL も合わなくなる。
-- 前提：`outboundByHost` のキーに `localhost` を使えること（PoC 2）。使えない場合は、この項目をもう一度レビューする。
+- ポートは 3000・3001・4173・4200・4321・5173・8000・8787 の 8 つに固定する。ブラウザのセッションを作るときに、8 つのホスト名をすべて `outboundByHost` に登録する。
+- Browser Run の制約による（PoC で確認）。`localhost` は Chrome のポリシーで開けず、ポートを含む URL は 403 になる。登録できるホスト名はワイルドカードなしで 8 個までで、セッションの開始時に固定される。
+- Runner は転送するときに、Host と Origin を `localhost:<ポート>` に書き換え、`Location` の `http://localhost:<ポート>` を元のホスト名に戻す。Vite や Next の Host チェックを通すためである。
+- コンテナでも `*.dev.tailos.internal` を横取りして Runner に回し、Agent の `curl` でもブラウザと同じ URL を使えるようにする。
+- dev server のページは secure context にならない。`Secure` 属性の Cookie、`crypto.subtle`、Service Worker などは使えない。
 - 外部サイトはこれまでどおり Browser Run から直接開く。
 
 ### 2. コンテナからブラウザへの接続先：`ws://browser.tailos.internal` と環境変数 `TAILOS_BROWSER_CDP_URL`
@@ -58,15 +62,23 @@ Browser Run ─http://localhost:<port> ─(outboundByHost)─▶ DevServerIngres
 
 ## 進め方
 
-### Phase 0：PoC（#111 の項目 1〜6）
+### Phase 0：PoC（2026-12-17）
 
-最初に、構成が成り立つかを左右する次の 3 つを確かめる。
+検証用の Worker で次を確かめた。
 
-- 横取りした `browser.tailos.internal` で WebSocket が通るか
-- `outboundByHost` のキーに `localhost` を使えるか（上の 1 を左右する）
-- `ctx.exports.X({ props })` を `outboundByHost` に渡せるか
+| 項目 | 結果 |
+| --- | --- |
+| 横取りした `browser.tailos.internal` での CDP の WebSocket | 通る。`WebSocketPair` での中継が要る |
+| props 付きの `ctx.exports` を `outboundByHost` に渡す | 通る |
+| Playwright（`connectOverCDP`）と Playwright MCP 0.0.86 | 移動・スナップショット・スクリーンショット・外部サイトが動く。画像はモデルに返る |
+| Browser Run → DO → コンテナの 8080 → `127.0.0.1` の dev server | HTML・JS・WebSocket まで届く |
+| `http://localhost:<port>` | 開けない（上の 1） |
 
-続けて、サンドボックスなしで Agent がバックグラウンドで起動した dev server がコマンドの終了後も動き続けるか（Codex・Claude）、Playwright MCP の接続、`wrangler dev` と PR Preview での Browser binding、`keepAlive` で閉じられた後に中継が取り直せるかを確かめる。
+まだ確かめていないこと：
+
+- Agent がバックグラウンドで起動した dev server が、コマンドの終了後も動き続けるか（Codex・Claude）
+- `wrangler dev` と PR Preview で Browser binding を使えるか
+- `keepAlive` で閉じられた後に、中継と Playwright MCP が接続し直せるか
 
 ### Phase 1：Agent のサンドボックスを外す（Runner だけの PR、#236 で完了）
 
@@ -77,14 +89,15 @@ Browser Run ─http://localhost:<port> ─(outboundByHost)─▶ DevServerIngres
 ### Phase 2：中継（API と Runner の PR）
 
 - `BROWSER` binding、BrowserRunEgress、DevServerIngress、DO でのセッションの取得と終了
-- Runner の 8080 に、DO から `127.0.0.1` の dev server へ転送する経路を追加する。Runner 自身の制御用のポートには転送しない
+- Runner の 8080 に、DO から `127.0.0.1` の固定の 8 ポートへ転送する経路を追加する（Host・Origin・`Location` の書き換えを含む）
+- コンテナの `*.dev.tailos.internal` の横取り
 - API の Worker と Runner のイメージは同じデプロイで出るので、両方を 1 つの PR にまとめられる
 
 ### Phase 3：Playwright MCP と指示（Runner の PR）
 
 - イメージに Playwright MCP を入れ、両エンジンに渡す（リポジトリを持たない Turn も含む）
 - `TAILOS_BROWSER_CDP_URL` を Agent のコマンドの環境変数に足す
-- Tailos の指示（`agent-turns.ts` の `workPrompt` など）とツールの説明に、ブラウザは画面の確認に使い、検索には各エンジンの検索機能を使うことを書く
+- Tailos の指示（`agent-turns.ts` の `workPrompt` など）とツールの説明に、ブラウザは画面の確認に使い、検索には各エンジンの検索機能を使うこと、dev server を固定の 8 ポートのどれかで起動して `http://<ポート>.dev.tailos.internal` で開くことを書く
 
 ## この計画に含めないもの
 

@@ -59,6 +59,12 @@ Use `Button` with `onPress` for actions or `type="submit"` for form submission. 
 
 Import individual icons from `@tabler/icons-react`. Use `currentColor` and explicit sizes, and hide decorative icons from assistive technology. [Icon decision](../pdr/records/PDR-20261127-design-system-icons.md)
 
+## Storybook
+
+Run `pnpm --filter @tailos/web run storybook` and open `http://localhost:6006` to check primitives on their own. `build-storybook` writes a static copy to `apps/web/storybook-static`. Put a component's stories next to it as `<component>.stories.tsx` and start them from `#.storybook/preview`. DropdownMenu is the only component with stories so far.
+
+Storybook uses its own Vite config in `apps/web/.storybook`, because the app's config starts vinext and the Worker runtime. It loads the app's global styles and replaces `next/link` with a plain anchor, so client-side navigation and the CSP still need checking in the app. Controls read prop types through `@typescript/typescript6`; type checking stays on TypeScript 7.
+
 ## Session execution timeline
 
 The session page places progress and tool activity in the conversation, immediately before the Run's final answer. An active Run starts expanded; a completed Run can be expanded from its recorded `Worked for …` summary. The final answer remains outside the history. No fabricated completion percentage or private reasoning is shown.

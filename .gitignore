@@ -21,6 +21,8 @@ pnpm-debug.log*
 apps/api/wrangler.deploy.*.jsonc
 
 .vinext/
+storybook-static/
+debug-storybook.log
 
 .next/
 apps/web/next-env.d.ts

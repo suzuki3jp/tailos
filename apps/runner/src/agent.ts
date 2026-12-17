@@ -26,12 +26,9 @@ export interface AgentAdapter {
     cwd?: string,
     diagnostics?: Diagnostics,
     conversation?: Conversation,
-    /** The work tree's git directory, which the Agent may write. */
-    gitDir?: string,
   ): Promise<AgentResult>;
 }
 
-export class AgentSandboxUnavailable extends Error {}
 export const fakeAgent: AgentAdapter = {
   async run(job, signal) {
     signal.throwIfAborted();

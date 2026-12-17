@@ -2,7 +2,7 @@
 schema: 1
 id: PDR-20261129-turn-permissions
 key: execution.turn-permissions
-status: accepted
+status: superseded
 date: "2026-11-29"
 areas: [agent, sessions, triggers, planning]
 keywords: [権限, 読み取り専用, 書き込み, モード, mode, plan, implement, ExecutionMode, サンドボックス, ワークフロー, ハーネス, planPresented, needsAnswer, 計画の結果, ブランチ保護, Routine, Session, Turn]

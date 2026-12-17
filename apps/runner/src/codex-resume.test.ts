@@ -219,7 +219,7 @@ test(
     const started = await a.call("thread/start", {
       cwd: first.cwd,
       approvalPolicy: "never",
-      sandbox: "read-only",
+      sandbox: "danger-full-access",
       ephemeral: false,
     });
     const threadId: string = started.thread.id;
@@ -246,7 +246,7 @@ test(
       threadId,
       cwd: second.cwd,
       approvalPolicy: "never",
-      sandbox: "read-only",
+      sandbox: "danger-full-access",
     });
     expect(resumed.thread.id).toBe(threadId);
     expect(

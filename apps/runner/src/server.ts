@@ -9,11 +9,7 @@ import {
   type RunnerEvent,
 } from "@tailos/core/runner";
 import * as v from "valibot";
-import {
-  AgentSandboxUnavailable,
-  fakeAgent,
-  type AgentAdapter,
-} from "@/agent.ts";
+import { fakeAgent, type AgentAdapter } from "@/agent.ts";
 import { claudeAgent } from "@/claude-agent.ts";
 import { codexAgent } from "@/codex-agent.ts";
 import {
@@ -75,11 +71,6 @@ function json(response: ServerResponse, code: number, body: object) {
   response
     .writeHead(code, { "Content-Type": "application/json" })
     .end(JSON.stringify(body));
-}
-
-function jobErrorCode(error: unknown) {
-  if (error instanceof AgentSandboxUnavailable) return "sandbox_unavailable";
-  return "agent_failed";
 }
 
 /** A job is in progress until its status and saved work are final. */
@@ -157,8 +148,8 @@ async function execute(
         ? await runInGitWorkspace(
             input.checkout,
             signal,
-            ({ cwd, gitDir }, conversation) =>
-              agent.run(input, signal, cwd, diagnostics, conversation, gitDir),
+            ({ cwd }, conversation) =>
+              agent.run(input, signal, cwd, diagnostics, conversation),
             undefined,
             diagnostics,
             continuity,
@@ -180,7 +171,7 @@ async function execute(
     events.push({ type: "job_failed", at: Date.now() });
     terminal = {
       status: "failed",
-      errorCode: signal.aborted ? "deadline_exceeded" : jobErrorCode(error),
+      errorCode: signal.aborted ? "deadline_exceeded" : "agent_failed",
       events,
     };
     diagnostics.end(

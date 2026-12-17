@@ -6,7 +6,6 @@ import {
   realpath,
   rm,
   stat,
-  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -18,10 +17,8 @@ import {
 import type { Diagnostics } from "@tailos/core/diagnostics";
 import { maxReplyLength, type RunnerJob } from "@tailos/core/runner";
 import { expect, test, vi, type TestContext } from "vitest";
-import { AgentSandboxUnavailable } from "@/agent.ts";
 import {
   createClaudeAgent,
-  createFileGuard,
   loadClaudeRuntime,
   type ClaudeRuntime,
 } from "@/claude-agent.ts";
@@ -68,21 +65,10 @@ function runtime(
   turns: Array<
     unknown[] | ((call: Call, read?: GitHubRead) => Promise<unknown[]>)
   >,
-  sandboxAvailable = true,
 ) {
   const calls: Call[] = [];
-  const proxies = { started: 0, closed: 0 };
   let read: GitHubRead | undefined;
   const fake: ClaudeRuntime = {
-    async startProxy() {
-      proxies.started++;
-      return {
-        port: 41_000,
-        close: async () => {
-          proxies.closed++;
-        },
-      };
-    },
     query(call) {
       calls.push(call);
       const turn = turns[calls.length - 1];
@@ -91,7 +77,6 @@ function runtime(
         yield* typeof turn === "function" ? await turn(call, read) : turn;
       })();
     },
-    sandboxAvailable: async () => sandboxAvailable,
     tailosServer(tools) {
       read = tools.read;
       return createSdkMcpServer({ name: "tailos" });
@@ -99,7 +84,6 @@ function runtime(
   };
   return {
     calls,
-    proxies,
     agent: (http = fetch) => createClaudeAgent(async () => fake, http),
   };
 }
@@ -178,19 +162,12 @@ test("runs an implementation turn inside the workspace with only the Run's crede
       "mcp__tailos__github_get",
     ],
     skills: "all",
-    sandbox: {
-      enabled: true,
-      failIfUnavailable: true,
-      allowUnsandboxedCommands: false,
-      network: {
-        httpProxyPort: 41_000,
-        allowedDomains: [],
-        strictAllowlist: true,
-      },
-    },
     outputFormat: { type: "json_schema" },
   });
-  expect(options.sandbox?.filesystem?.allowWrite?.[0]).toBe(cwd);
+  // The Session's container is the only isolation: no sandbox, and the file
+  // tools reach as far as the commands do.
+  expect(options.sandbox).toBeUndefined();
+  expect(options.hooks).toBeUndefined();
   expect(options.resume).toBeUndefined();
   const env = options.env!;
   expect(env.CLAUDE_CODE_OAUTH_TOKEN).toBe(token);
@@ -217,32 +194,7 @@ test("runs an implementation turn inside the workspace with only the Run's crede
   await expect(stat(environment)).rejects.toThrow();
 });
 
-test("commands reach the internet only through the Runner's proxy, stopped after the Run", async (t) => {
-  const cwd = await workspace(t);
-  const { calls, proxies, agent } = runtime([
-    [success({ reply: "Done", headline: null })],
-  ]);
-  const { diagnostics, spans } = recorder();
-
-  await agent().run(
-    job({ checkout }),
-    new AbortController().signal,
-    cwd,
-    diagnostics,
-  );
-
-  expect(calls[0]!.options.sandbox?.network).toEqual({
-    httpProxyPort: 41_000,
-    allowedDomains: [],
-    strictAllowlist: true,
-  });
-  expect(proxies).toEqual({ started: 1, closed: 1 });
-  expect(JSON.parse(spans[0]!.body!)).toMatchObject({
-    commandNetwork: "proxied",
-  });
-});
-
-test("gives a planning Routine's turn the same tools and sandbox as any other", async (t) => {
+test("gives a planning Routine's turn the same tools as any other", async (t) => {
   const cwd = await workspace(t);
   const { calls, agent } = runtime([[success({ reply: "Plan" })]]);
 
@@ -263,11 +215,7 @@ test("gives a planning Routine's turn the same tools and sandbox as any other", 
     "Write",
     "Bash",
   ]);
-  expect(options.sandbox).toMatchObject({
-    enabled: true,
-    failIfUnavailable: true,
-    allowUnsandboxedCommands: false,
-  });
+  expect(options.sandbox).toBeUndefined();
 });
 
 test("serves the GitHub tool from the Runner and requires the assigned issue to be read", async (t) => {
@@ -422,49 +370,11 @@ test("records commands, file changes, tools and replies without an exit code", a
   });
   expect(JSON.parse(spans[0]!.body!)).toMatchObject({
     engine: "claude",
-    sandbox: "workspace-write",
   });
   expect(outputs.map((body) => JSON.parse(body))).toMatchObject([
     { model: "claude-test" },
     { subtype: "success", costUsd: 0.01, permissionDenials: ["WebFetch"] },
   ]);
-});
-
-test("reports an unavailable command sandbox instead of running without it", async (t) => {
-  const cwd = await workspace(t);
-  const reported = runtime([
-    [
-      {
-        type: "result",
-        subtype: "error_during_execution",
-        is_error: true,
-        startup_failure_reason: "sandbox_required_unavailable",
-      },
-    ],
-  ]);
-  await expect(
-    reported.agent().run(job({ checkout }), new AbortController().signal, cwd),
-  ).rejects.toBeInstanceOf(AgentSandboxUnavailable);
-
-  // Claude Code does not notice a sandbox that is installed but cannot start.
-  const blocked = runtime([], false);
-  await expect(
-    blocked.agent().run(job({ checkout }), new AbortController().signal, cwd),
-  ).rejects.toBeInstanceOf(AgentSandboxUnavailable);
-  expect(blocked.calls).toEqual([]);
-
-  // Planning runs commands too, so it needs the sandbox as well.
-  const planning = runtime([[success({ reply: "Plan" })]], false);
-  await expect(
-    planning
-      .agent()
-      .run(
-        job({ checkout, prompt: "Plan the issue.", message: "@tailos plan" }),
-        new AbortController().signal,
-        cwd,
-      ),
-  ).rejects.toBeInstanceOf(AgentSandboxUnavailable);
-  expect(planning.calls).toEqual([]);
 });
 
 test.each([
@@ -579,50 +489,6 @@ test("stops Claude Code and removes its directories when the Run is aborted", as
   await expect(stat(configDirectory!)).rejects.toThrow();
 });
 
-test("keeps file tools inside the workspace", async (t) => {
-  const cwd = await workspace(t);
-  const outside = await workspace(t);
-  await symlink(outside, join(cwd, "escape"));
-  const guard = createFileGuard(cwd, [cwd]);
-  const decide = async (tool_name: string, tool_input: unknown) => {
-    const output = await guard(
-      {
-        hook_event_name: "PreToolUse",
-        tool_name,
-        tool_input,
-        tool_use_id: "1",
-        session_id: "s",
-        transcript_path: "",
-        cwd,
-      },
-      "1",
-      { signal: new AbortController().signal },
-    );
-    return "hookSpecificOutput" in output &&
-      output.hookSpecificOutput?.hookEventName === "PreToolUse"
-      ? output.hookSpecificOutput.permissionDecision
-      : "allow";
-  };
-
-  expect(await decide("Read", { file_path: join(cwd, "a.ts") })).toBe("allow");
-  expect(await decide("Write", { file_path: "new/dir/a.ts" })).toBe("allow");
-  expect(await decide("Grep", { pattern: "x" })).toBe("allow");
-  expect(await decide("Bash", { command: "cat /etc/passwd" })).toBe("allow");
-  expect(await decide("Read", { file_path: "/etc/passwd" })).toBe("deny");
-  expect(await decide("Read", { file_path: "../secret" })).toBe("deny");
-  expect(await decide("Read", { file_path: `${cwd}-sibling/a` })).toBe("deny");
-  expect(await decide("Edit", { file_path: "escape/a.ts" })).toBe("deny");
-  expect(await decide("Write", { file_path: "escape/new/a.ts" })).toBe("deny");
-  expect(await decide("NotebookEdit", { notebook_path: "/tmp/a.ipynb" })).toBe(
-    "deny",
-  );
-  expect(await decide("Grep", { pattern: "x", path: outside })).toBe("deny");
-  expect(await decide("Glob", { pattern: "/etc/**" })).toBe("deny");
-  expect(await decide("Glob", { pattern: "../**" })).toBe("deny");
-  expect(await decide("Read", {})).toBe("deny");
-  expect(await decide("Read", "not an object")).toBe("deny");
-});
-
 test("builds the Tailos tool server with the installed Agent SDK", async () => {
   const read = vi.fn<GitHubRead>();
   const server = (await loadClaudeRuntime()).tailosServer({ read });
@@ -643,22 +509,13 @@ async function keepTranscript(call: Call, id: string, content: string) {
   await writeFile(path, content);
 }
 
-test("lets an implementation write its git directory, and offers no publication tool", async (t) => {
+test("offers no publication tool", async (t) => {
   const cwd = await workspace(t);
-  const gitDir = join(cwd, "..", "git");
   const { calls, agent } = runtime([[success({ reply: "Done" })]]);
 
-  await agent().run(
-    job({ checkout }),
-    new AbortController().signal,
-    cwd,
-    undefined,
-    undefined,
-    gitDir,
-  );
+  await agent().run(job({ checkout }), new AbortController().signal, cwd);
 
   const { prompt, options } = calls[0]!;
-  expect(options.sandbox?.filesystem?.allowWrite).toContain(gitDir);
   expect(options.allowedTools).not.toContain("mcp__tailos__publish");
   expect(prompt).toContain("git and gh are signed in");
   expect(prompt).not.toContain("publish");

@@ -2,7 +2,7 @@
 schema: 1
 id: PDR-20261123-repository-settings-session-boundary
 key: agent.claude.repository-settings
-status: accepted
+status: superseded
 date: "2026-11-23"
 areas: [agent, security, sessions]
 keywords: [Claude Code, 対象リポジトリ, 信頼, .claude/settings.json, hook, skills, CLAUDE.md, settingSources, コンテナ, 隔離, 隔離の境界, Session, 持ち越し]

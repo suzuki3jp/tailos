@@ -11,11 +11,7 @@ import {
 } from "@tailos/core/diagnostics";
 import { RunnerStatus, type RunnerJob } from "@tailos/core/runner";
 import * as v from "valibot";
-import {
-  AgentSandboxUnavailable,
-  fakeAgent,
-  type AgentAdapter,
-} from "@/agent.ts";
+import { fakeAgent, type AgentAdapter } from "@/agent.ts";
 import { claudeAgent } from "@/claude-agent.ts";
 import { codexAgent } from "@/codex-agent.ts";
 import { createRunnerServer } from "@/server.ts";
@@ -331,27 +327,6 @@ test("records cleanup failures with redacted system details before exposing fail
   ])
     expect(saved).not.toContain(secret);
   expect(marker).toEqual({ lastSeq: 6, dropped: 0 });
-});
-
-test("reports a sandbox startup failure as a failed job", async (t) => {
-  const origin = await listen(t, {
-    async run() {
-      throw new AgentSandboxUnavailable();
-    },
-  });
-  const job: RunnerJob = {
-    version: 1,
-    engine: "fake",
-    runId: randomUUID(),
-    prompt: "Run a command",
-    deadlineAt: Date.now() + 60_000,
-  };
-  expect((await sendJob(origin, job)).status).toBe(202);
-  const response = await fetch(`${origin}/job/${job.runId}`, control);
-  expect(v.parse(RunnerStatus, await response.json())).toMatchObject({
-    status: "failed",
-    errorCode: "sandbox_unavailable",
-  });
 });
 
 test("jobs and results carry no execution mode, and stored contexts drop it", () => {

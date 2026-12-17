@@ -29,6 +29,7 @@ import {
   readGitHubTool,
 } from "@/github-tool.ts";
 import { trustEnvironment } from "@/egress.ts";
+import { browserCdpUrl } from "@tailos/core/browser";
 import { browserMcpServer, browserServerName } from "@/browser-mcp.ts";
 import {
   agentCommandEnvironment,
@@ -130,7 +131,8 @@ const launchCodex: LaunchCodex = (
 ) => {
   const shellEnvironment = environment
     ? agentCommandEnvironment(environment)
-    : {};
+    : // A Turn without a repository has the browser too.
+      { TAILOS_BROWSER_CDP_URL: browserCdpUrl };
   const browser = browserMcpServer(browserOutput);
   return spawn(
     "codex",

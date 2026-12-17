@@ -121,7 +121,9 @@ export async function runBrowserMcp(
     { stdio: ["pipe", "pipe", "inherit"] },
   );
   const relay = createBrowserMcpRelay();
-  createInterface({ input, crlfDelay: Infinity })
+  // What is sent after Playwright MCP has ended goes nowhere.
+  child.stdin.on("error", () => {});
+  const requests = createInterface({ input, crlfDelay: Infinity })
     .on("line", (line) => child.stdin.write(`${relay.fromClient(line)}\n`))
     .on("close", () => child.stdin.end());
   createInterface({ input: child.stdout, crlfDelay: Infinity }).on(
@@ -130,5 +132,9 @@ export async function runBrowserMcp(
   );
   // Closed once its last answer has been read.
   const [code] = (await once(child, "close")) as [number | null];
+  // Ending too lets the Agent see the server is gone, rather than wait for
+  // answers that will not come.
+  requests.close();
+  output.end();
   return code ?? 1;
 }

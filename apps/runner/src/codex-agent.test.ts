@@ -319,24 +319,37 @@ process.exit(1);`,
   });
 });
 
-test("gives the browser to a Turn without a repository", async () => {
-  const launched: (string | undefined)[][] = [];
-  const agent = createCodexAgent(
-    (directory, workspace, environment, browserOutput) => {
-      launched.push([directory, workspace, environment, browserOutput]);
-      return spawn(process.execPath, ["-e", "process.exit(1)"], {
-        stdio: ["pipe", "pipe", "ignore"],
-      });
-    },
+test("gives the browser to a Turn without a repository", async (t) => {
+  const fixture = await mkdtemp(join(tmpdir(), "tailos-launch-test-"));
+  t.onTestFinished(() => rm(fixture, { recursive: true, force: true }));
+  t.onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const capture = join(fixture, "launch.json");
+  await writeFile(
+    join(fixture, "codex"),
+    `#!${process.execPath}
+require("node:fs").writeFileSync(${JSON.stringify(capture)}, JSON.stringify({ args: process.argv.slice(2), home: process.env.CODEX_HOME }));
+process.exit(1);`,
+    { mode: 0o755 },
   );
+  vi.stubEnv("PATH", [fixture, process.env.PATH].join(delimiter));
 
   await expect(
-    agent.run(testJob(), AbortSignal.timeout(10_000)),
+    createCodexAgent().run(testJob(), AbortSignal.timeout(10_000)),
   ).rejects.toThrow();
-  const [[directory, , environment, browserOutput]] = launched as string[][];
-  expect(environment).toBeUndefined();
+
+  const { args, home } = JSON.parse(await readFile(capture, "utf8"));
+  // The commands can reach it as in any other Turn.
+  expect(
+    args.filter((arg: string) => arg.startsWith("shell_environment_policy.")),
+  ).toEqual([
+    `shell_environment_policy.set.TAILOS_BROWSER_CDP_URL=${JSON.stringify("ws://browser.tailos.internal/")}`,
+  ]);
   // Outside the work tree, and removed with the Turn.
-  expect(browserOutput).toBe(join(dirname(directory!), "browser"));
+  expect(args).toContain(
+    `mcp_servers.playwright.args=${JSON.stringify(["/app/browser-mcp.cjs", join(dirname(home), "browser")])}`,
+  );
 });
 
 test("a planning Routine's turn writes like any other Turn and may answer with questions alone", async () => {

@@ -136,3 +136,23 @@ test("relays the pinned Playwright MCP with the notes added", async (t) => {
   input.end();
   expect(await exited).toBe(0);
 }, 30_000);
+
+test("ends when Playwright MCP does, answering nothing more", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "tailos-browser-mcp-"));
+  t.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const input = new PassThrough();
+  const output = new PassThrough();
+  // Crashes on the first request it reads.
+  const exited = runBrowserMcp(join(directory, "browser"), {
+    input,
+    output,
+    server: ["-e", "process.stdin.once('data', () => process.exit(3))", "--"],
+  });
+  input.write(line({ jsonrpc: "2.0", id: 1, method: "tools/call" }) + "\n");
+
+  expect(await exited).toBe(3);
+  // The Agent sees the server close instead of waiting on it.
+  expect(output.writableEnded).toBe(true);
+  // Later requests go nowhere, without failing the proxy.
+  input.write(line({ jsonrpc: "2.0", id: 2, method: "tools/call" }) + "\n");
+});

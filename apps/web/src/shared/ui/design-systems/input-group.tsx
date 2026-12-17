@@ -59,6 +59,8 @@ function InputGroupAddon({
       onClick={(e) => {
         if (
           !(e.target instanceof Element) ||
+          // React also bubbles clicks from popovers opened inside the addon.
+          !e.currentTarget.contains(e.target) ||
           e.target.closest(
             "button, a, input, textarea, select, [role=combobox]",
           )

@@ -130,15 +130,19 @@ type DropdownMenuItemProps = Pick<
   VariantProps<typeof dropdownMenuItemVariants> & {
     children: string;
     icon?: ReactNode;
-    description?: string;
     shortcut?: string;
     className?: string;
-  };
+  } & (
+    | { description?: string; value?: never }
+    /** The current choice of the submenu the item opens. */
+    | { value?: string; description?: never }
+  );
 
 export function DropdownMenuItem({
   children,
   icon,
   description,
+  value,
   shortcut,
   variant,
   className,
@@ -182,6 +186,14 @@ export function DropdownMenuItem({
               </Text>
             )}
           </span>
+          {value && (
+            <Text
+              slot="description"
+              className="max-w-32 shrink-0 truncate pl-4 text-muted-foreground"
+            >
+              {value}
+            </Text>
+          )}
           {shortcut && (
             <Keyboard className="shrink-0 pl-4 font-sans text-xs tracking-widest text-muted-foreground">
               {shortcut}

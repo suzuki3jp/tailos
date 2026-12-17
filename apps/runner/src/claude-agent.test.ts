@@ -160,6 +160,7 @@ test("runs an implementation turn inside the workspace with only the Run's crede
       "Write",
       "Bash",
       "mcp__tailos__github_get",
+      "mcp__playwright__*",
     ],
     skills: "all",
     outputFormat: { type: "json_schema" },
@@ -186,9 +187,18 @@ test("runs an implementation turn inside the workspace with only the Run's crede
     join(environment, "tools"),
   ]);
   expect(dirname(env.CLAUDE_CONFIG_DIR!)).toBe(dirname(environment));
+  // The browser, outside the work tree.
+  expect(env.TAILOS_BROWSER_CDP_URL).toBe("ws://browser.tailos.internal/");
+  expect(options.mcpServers?.playwright).toEqual({
+    command: process.execPath,
+    args: ["/app/browser-mcp.cjs", join(environment, "browser")],
+  });
   // Nothing of the Runner's own environment leaks in.
   expect(
-    Object.keys(env).filter((name) => /TAILOS|ANTHROPIC/.test(name)),
+    Object.keys(env).filter(
+      (name) =>
+        /TAILOS|ANTHROPIC/.test(name) && name !== "TAILOS_BROWSER_CDP_URL",
+    ),
   ).toEqual([]);
   await expect(stat(env.CLAUDE_CONFIG_DIR!)).rejects.toThrow();
   await expect(stat(environment)).rejects.toThrow();
@@ -416,7 +426,9 @@ test("returns plain text when the job has no repository", async () => {
   ).resolves.toEqual({ reply: "Hello" });
   expect(calls[0]!.options.outputFormat).toBeUndefined();
   expect(calls[0]!.options.tools).toEqual(["Read", "Glob", "Grep", "Skill"]);
-  expect(calls[0]!.options.mcpServers).toEqual({});
+  // The browser is there without a repository too.
+  expect(Object.keys(calls[0]!.options.mcpServers!)).toEqual(["playwright"]);
+  expect(calls[0]!.options.allowedTools).toContain("mcp__playwright__*");
 });
 
 test("asks the same session to shorten an oversized answer without tools", async (t) => {

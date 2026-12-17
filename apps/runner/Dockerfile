@@ -19,6 +19,11 @@ RUN set -eu; arch="$(dpkg --print-architecture)"; \
     rm -rf /tmp/gh.tgz "/tmp/${name}"
 ENV TAILOS_CODEX_VERSION=0.171.0
 RUN npm install --global --ignore-scripts @openai/codex@${TAILOS_CODEX_VERSION}
+# The Agent's browser tools. They connect to Browser Run over CDP, so no
+# browser is installed. Keep this version equal to apps/runner/package.json.
+ENV TAILOS_PLAYWRIGHT_MCP_VERSION=0.0.86
+RUN npm install --prefix /opt/tailos-browser --ignore-scripts \
+    @playwright/mcp@${TAILOS_PLAYWRIGHT_MCP_VERSION}
 # Make Tailos's formatting and linting tools available to the Agent offline.
 RUN npm install --prefix /opt/tailos-checks --ignore-scripts \
     @pnpm/exe@12.15.0 oxfmt@0.75.0 oxlint@1.89.0
@@ -35,9 +40,9 @@ ENV TAILOS_CLAUDE_AGENT_SDK_VERSION=0.3.319
 RUN npm install --prefix /app --ignore-scripts --no-save \
     @anthropic-ai/claude-agent-sdk@${TAILOS_CLAUDE_AGENT_SDK_VERSION} zod@4.6.7
 # Owned by root, so that the Agent's commands, which run as node without a
-# sandbox, cannot rewrite this file. The running Runner shares their user and
+# sandbox, cannot rewrite these files. The running Runner shares their user and
 # is not protected.
-COPY dist/runner.cjs ./runner.cjs
+COPY dist/runner.cjs dist/browser-mcp.cjs ./
 COPY entrypoint.sh /usr/local/bin/tailos-runner
 USER node
 EXPOSE 8080

@@ -4,6 +4,12 @@
  */
 export const browserHost = "browser.tailos.internal";
 
+/**
+ * The CDP endpoint the Agent's tools connect to, given to its commands as
+ * `TAILOS_BROWSER_CDP_URL`.
+ */
+export const browserCdpUrl = `ws://${browserHost}/`;
+
 /** Under this domain the browser opens the container's dev servers. */
 export const devServerDomain = "dev.tailos.internal";
 

@@ -1,5 +1,6 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import {
+  browserCdpUrl,
   browserHost,
   devServerDomain,
   devServerPort,
@@ -81,7 +82,7 @@ export async function connectBrowser(
   if (url.pathname === "/json/version" || url.pathname === "/json/version/")
     return Response.json({
       Browser: "Cloudflare Browser Run",
-      webSocketDebuggerUrl: `ws://${browserHost}/`,
+      webSocketDebuggerUrl: browserCdpUrl,
     });
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
     return refused(426, "Connect to the browser with a WebSocket.");

@@ -90,7 +90,7 @@ test(
   },
 );
 
-test("the image installs the Agent SDK versions the Runner is built against", async () => {
+test("the image installs the Agent SDK and browser tool versions the Runner is built against", async () => {
   const runnerRoot = new URL("../", import.meta.url);
   const { devDependencies } = JSON.parse(
     await readFile(new URL("package.json", runnerRoot), "utf8"),
@@ -102,4 +102,25 @@ test("the image installs the Agent SDK versions the Runner is built against", as
     ),
   );
   assert.ok(dockerfile.includes(` zod@${devDependencies.zod}\n`));
+  assert.ok(
+    dockerfile.includes(
+      `TAILOS_PLAYWRIGHT_MCP_VERSION=${devDependencies["@playwright/mcp"]}\n`,
+    ),
+  );
+  // The paths the Runner starts the browser tools from.
+  const browserMcp = await readFile(
+    new URL("src/browser-mcp.ts", runnerRoot),
+    "utf8",
+  );
+  assert.ok(
+    dockerfile.includes("COPY dist/runner.cjs dist/browser-mcp.cjs ./\n"),
+  );
+  assert.ok(dockerfile.includes("WORKDIR /app\n"));
+  assert.ok(browserMcp.includes('"/app/browser-mcp.cjs"'));
+  assert.ok(dockerfile.includes("--prefix /opt/tailos-browser "));
+  assert.ok(
+    browserMcp.includes(
+      '"/opt/tailos-browser/node_modules/@playwright/mcp/cli.js"',
+    ),
+  );
 });

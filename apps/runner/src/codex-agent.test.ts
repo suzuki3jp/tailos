@@ -261,7 +261,7 @@ const environment = path.dirname(shellEnvironment.HOME);
 for (const dir of ["home", "tmp", "runtime", "cache", "tools/bin"]) {
   fs.writeFileSync(path.join(environment, dir, "probe"), "writable");
 }
-fs.writeFileSync(${JSON.stringify(capture)}, JSON.stringify({ shellEnvironment, env }));
+fs.writeFileSync(${JSON.stringify(capture)}, JSON.stringify({ args, shellEnvironment, env }));
 process.exit(1);`,
     { mode: 0o755 },
   );
@@ -282,8 +282,21 @@ process.exit(1);`,
     createCodexAgent().run(job, AbortSignal.timeout(10_000), process.cwd()),
   ).rejects.toThrow();
 
-  const { shellEnvironment, env } = JSON.parse(await readFile(capture, "utf8"));
+  const { args, shellEnvironment, env } = JSON.parse(
+    await readFile(capture, "utf8"),
+  );
   const environment = dirname(shellEnvironment.HOME);
+  // The browser, outside the work tree, and without asking for approval.
+  expect(shellEnvironment.TAILOS_BROWSER_CDP_URL).toBe(
+    "ws://browser.tailos.internal/",
+  );
+  expect(args).toEqual(
+    expect.arrayContaining([
+      `mcp_servers.playwright.command=${JSON.stringify(process.execPath)}`,
+      `mcp_servers.playwright.args=${JSON.stringify(["/app/browser-mcp.cjs", join(environment, "browser")])}`,
+      'mcp_servers.playwright.default_tools_approval_mode="approve"',
+    ]),
+  );
   expect(shellEnvironment.TMPDIR).toBe(join(environment, "tmp"));
   expect(shellEnvironment.XDG_RUNTIME_DIR).toBe(join(environment, "runtime"));
   expect(shellEnvironment.XDG_CACHE_HOME).toBe(join(environment, "cache"));
@@ -304,6 +317,39 @@ process.exit(1);`,
   await expect(stat(dirname(environment))).rejects.toMatchObject({
     code: "ENOENT",
   });
+});
+
+test("gives the browser to a Turn without a repository", async (t) => {
+  const fixture = await mkdtemp(join(tmpdir(), "tailos-launch-test-"));
+  t.onTestFinished(() => rm(fixture, { recursive: true, force: true }));
+  t.onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const capture = join(fixture, "launch.json");
+  await writeFile(
+    join(fixture, "codex"),
+    `#!${process.execPath}
+require("node:fs").writeFileSync(${JSON.stringify(capture)}, JSON.stringify({ args: process.argv.slice(2), home: process.env.CODEX_HOME }));
+process.exit(1);`,
+    { mode: 0o755 },
+  );
+  vi.stubEnv("PATH", [fixture, process.env.PATH].join(delimiter));
+
+  await expect(
+    createCodexAgent().run(testJob(), AbortSignal.timeout(10_000)),
+  ).rejects.toThrow();
+
+  const { args, home } = JSON.parse(await readFile(capture, "utf8"));
+  // The commands can reach it as in any other Turn.
+  expect(
+    args.filter((arg: string) => arg.startsWith("shell_environment_policy.")),
+  ).toEqual([
+    `shell_environment_policy.set.TAILOS_BROWSER_CDP_URL=${JSON.stringify("ws://browser.tailos.internal/")}`,
+  ]);
+  // Outside the work tree, and removed with the Turn.
+  expect(args).toContain(
+    `mcp_servers.playwright.args=${JSON.stringify(["/app/browser-mcp.cjs", join(dirname(home), "browser")])}`,
+  );
 });
 
 test("a planning Routine's turn writes like any other Turn and may answer with questions alone", async () => {

@@ -18,6 +18,12 @@ import {
 } from "@/git-workspace.ts";
 import { RunnerDiagnostics } from "@/diagnostics.ts";
 import { diagnosticErrorBody } from "@/diagnostic-operations.ts";
+import { devServerKeyHeader } from "@tailos/core/browser";
+import {
+  devServerTarget,
+  forwardDevServer,
+  upgradeDevServer,
+} from "@/dev-server.ts";
 
 /** The Turn's saved work, as the controller collects it after the Turn. */
 type SavedWorkState =
@@ -35,9 +41,13 @@ type CurrentJob = {
 // Agent commands may reach this server: the Run's controller proves itself
 // with the key it sent with the job. No Agent runs before a job arrives, so
 // the first key is the controller's, and it lives only in this process.
-function controlKey(request: IncomingMessage) {
+function controlKey(
+  request: IncomingMessage,
+  header: "authorization" | typeof devServerKeyHeader = "authorization",
+) {
+  const value = request.headers[header];
   const match = /^Bearer ([a-f0-9]{64})$/.exec(
-    request.headers.authorization ?? "",
+    typeof value === "string" ? value : "",
   );
   return match ? createHash("sha256").update(match[1]!).digest() : undefined;
 }
@@ -205,7 +215,12 @@ export function createRunnerServer(
   // The first control request names the controller: no Agent runs before it.
   let controller: Buffer | undefined;
   let previous: Buffer | undefined;
-  return createServer(async (request, response) => {
+  // Only the controller forwards the browser's requests to dev servers.
+  // The browser's own Authorization header goes on to the dev server.
+  const fromController = (request: IncomingMessage) =>
+    controller !== undefined &&
+    sameKey(controlKey(request, devServerKeyHeader), controller);
+  const server = createServer(async (request, response) => {
     const requestId = crypto.randomUUID();
     response.setHeader("X-Request-ID", requestId);
     try {
@@ -311,9 +326,25 @@ export function createRunnerServer(
         json(response, 200, current.state);
         return;
       }
+      const devServer = devServerTarget(request.url);
+      if (devServer) {
+        if (!fromController(request)) {
+          request.resume();
+          json(response, 401, { error: "unauthorized" });
+          return;
+        }
+        forwardDevServer(request, response, devServer);
+        return;
+      }
       response.writeHead(404).end();
     } catch {
       json(response, 500, { error: "runner_error" });
     }
   });
+  server.on("upgrade", (request: IncomingMessage, socket, head: Buffer) => {
+    const devServer = devServerTarget(request.url);
+    if (!devServer || !fromController(request)) socket.destroy();
+    else upgradeDevServer(request, socket, head, devServer);
+  });
+  return server;
 }

@@ -14,6 +14,10 @@ import { deliverTimelineNotifications } from "@/infrastructure/cloudflare/sessio
 import { expireTimeline } from "@/infrastructure/d1/timeline.ts";
 import { runStarter } from "@/infrastructure/cloudflare/run-start.ts";
 
+export {
+  BrowserRunEgress,
+  DevServerIngress,
+} from "@/infrastructure/cloudflare/browser-run.ts";
 export { CredentialBroker } from "@/infrastructure/cloudflare/credential-broker.ts";
 export { GitHubEgress } from "@/infrastructure/cloudflare/github-egress.ts";
 export { ModelEgress } from "@/infrastructure/cloudflare/model-egress.ts";

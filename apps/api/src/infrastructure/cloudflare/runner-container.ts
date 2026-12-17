@@ -47,6 +47,19 @@ import { deliverTimelineNotifications } from "./session-stream.ts";
 import { runStarter } from "./run-start.ts";
 import { githubEgressHosts, type GitHubEgressProps } from "./github-egress.ts";
 import { modelEgressHosts, type ModelEgressProps } from "./model-egress.ts";
+import {
+  browserKeepAliveMs,
+  relayWebSocket,
+  type BrowserRunProps,
+} from "./browser-run.ts";
+import {
+  browserHost,
+  devServerDomain,
+  devServerHost,
+  devServerKeyHeader,
+  devServerPort,
+  devServerPorts,
+} from "@tailos/core/browser";
 
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 250));
 
@@ -76,6 +89,8 @@ type DiagnosticLease = {
 type RunnerExports = {
   GitHubEgress(options: { props: GitHubEgressProps }): Fetcher;
   ModelEgress(options: { props: ModelEgressProps }): Fetcher;
+  BrowserRunEgress(options: { props: BrowserRunProps }): Fetcher;
+  DevServerIngress(options: { props: BrowserRunProps }): Fetcher;
 };
 
 /**
@@ -84,6 +99,8 @@ type RunnerExports = {
  * Agent left behind cannot use GitHub or the model connection afterwards.
  */
 const agentEgressClosed = "agentEgressClosed";
+/** The current Turn's Browser Run session, closed when the Turn is over. */
+const browserSessionStorage = "browserSession";
 /** The access version that the model API last rejected, forcing a refresh. */
 const rejectedModelAccess = "rejectedModelAccess";
 /** The shortest time between refreshes that a rejected token forces. */
@@ -300,6 +317,7 @@ export class RunnerContainer
     // The Run is over: nothing may use its credentials while the rest of the
     // cleanup, including revocation retries, is still pending.
     await this.closeGitHubEgress();
+    await this.closeBrowser();
     await this.ctx.storage.delete(["refreshLease", rejectedModelAccess]);
     try {
       const container = this.ctx.container;
@@ -564,6 +582,16 @@ export class RunnerContainer
     // provider of the Run that is current then.
     for (const host of modelEgressHosts)
       await container.interceptOutboundHttps(host, exports.ModelEgress(props));
+    // The Agent's CDP connections reach the Turn's browser, and its commands
+    // open dev servers at the same addresses as the browser does.
+    await container.interceptOutboundHttp(
+      browserHost,
+      exports.BrowserRunEgress(props),
+    );
+    await container.interceptOutboundHttp(
+      `*.${devServerDomain}`,
+      exports.DevServerIngress(props),
+    );
   }
 
   /**
@@ -699,6 +727,92 @@ export class RunnerContainer
 
   private async closeGitHubEgress() {
     await this.ctx.storage.put(agentEgressClosed, true);
+  }
+
+  private acquiringBrowser?: Promise<string | null>;
+
+  /**
+   * The current Turn's Browser Run session, acquired on its first use. One
+   * session serves all of the Turn's connections; none is acquired once the
+   * Turn is over.
+   */
+  async browserSession(): Promise<string | null> {
+    this.acquiringBrowser ??= this.currentBrowserSession().finally(() => {
+      this.acquiringBrowser = undefined;
+    });
+    return this.acquiringBrowser;
+  }
+
+  private async currentBrowserSession() {
+    const browser = this.env.BROWSER;
+    const sessionId = await this.ctx.storage.get<string>("sessionId");
+    const open = async () =>
+      !!(await this.ctx.storage.get<string>("runId")) &&
+      !(await this.ctx.storage.get<boolean>(agentEgressClosed));
+    if (!browser || !sessionId || !(await open())) return null;
+    const known = await this.ctx.storage.get<string>(browserSessionStorage);
+    if (known) {
+      const session = await browser.getSession(known).catch(() => null);
+      if (session && !session.endTime) return known;
+    }
+    // The browser reaches the dev servers through the Session's Runner.
+    const exports = this.ctx.exports as unknown as RunnerExports;
+    const ingress = exports.DevServerIngress({ props: { sessionId } });
+    const { sessionId: acquired } = await browser.acquire({
+      keepAlive: browserKeepAliveMs,
+      outboundByHost: Object.fromEntries(
+        devServerPorts.map((port) => [devServerHost(port), ingress]),
+      ),
+    });
+    await this.ctx.storage.put(browserSessionStorage, acquired);
+    // The Turn may have ended while the browser started.
+    if (await open()) return acquired;
+    await this.closeBrowserSession();
+    return null;
+  }
+
+  /** Closes the Turn's browser, so that nothing can use it afterwards. */
+  private async closeBrowser() {
+    // A browser still starting is closed once it has.
+    await this.acquiringBrowser?.catch(() => null);
+    await this.closeBrowserSession();
+  }
+
+  private async closeBrowserSession() {
+    const session = await this.ctx.storage.get<string>(browserSessionStorage);
+    if (!session) return;
+    await this.env.BROWSER?.closeSession(session).catch(() => {
+      // oxlint-disable-next-line no-console -- Record close failures without session data.
+      console.warn("Closing the Turn's browser failed; relying on keepAlive");
+    });
+    await this.ctx.storage.delete(browserSessionStorage);
+  }
+
+  /**
+   * Forwards a request for `<port>.dev.tailos.internal`, from the browser or
+   * from the container itself, to the dev server on that port.
+   */
+  override async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const port = devServerPort(url.hostname);
+    const container = this.ctx.container;
+    if (port === undefined || !container?.running)
+      return new Response("The dev server is not reachable now.", {
+        status: 503,
+      });
+    const key = await this.ctx.storage.get<string>(runnerKeyStorage);
+    const headers = new Headers(request.headers);
+    headers.delete(devServerKeyHeader);
+    if (key) headers.set(devServerKeyHeader, `Bearer ${key}`);
+    const response = await container
+      .getTcpPort(8080)
+      .fetch(`http://runner/dev-server/${port}${url.pathname}${url.search}`, {
+        method: request.method,
+        headers,
+        body: request.body,
+        redirect: "manual",
+      });
+    return response.webSocket ? relayWebSocket(response.webSocket) : response;
   }
 
   /** The lease of the current Run on a Model Provider, while its Agent works. */

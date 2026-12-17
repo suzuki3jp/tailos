@@ -686,6 +686,9 @@ test.for([{ oversized: false }, { oversized: true }])(
     const interceptOutboundHttps = vi.fn(async (host: string) => {
       order.push(host);
     });
+    const interceptOutboundHttp = vi.fn(async (host: string) => {
+      order.push(host);
+    });
     const egress = vi.fn((options: unknown) => options);
     let closedAtDestroy: unknown;
     const destroy = vi.fn(async () => {
@@ -711,12 +714,18 @@ test.for([{ oversized: false }, { oversized: true }])(
           images: { runner: "image" },
           start,
           interceptOutboundHttps,
+          interceptOutboundHttp,
           running: true,
           async setInactivityTimeout() {},
           getTcpPort: () => ({ fetch: submit }),
           destroy,
         },
-        exports: { GitHubEgress: egress, ModelEgress: egress },
+        exports: {
+          GitHubEgress: egress,
+          ModelEgress: egress,
+          BrowserRunEgress: egress,
+          DevServerIngress: egress,
+        },
       } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
       {
         DB,
@@ -757,6 +766,9 @@ test.for([{ oversized: false }, { oversized: true }])(
         "api.github.com",
         "chatgpt.com",
         "api.anthropic.com",
+        // The Agent's browser and dev servers, over plain HTTP.
+        "browser.tailos.internal",
+        "*.dev.tailos.internal",
         "start",
       ]);
       // The egress Workers ask the Session for its current Run.
@@ -966,6 +978,7 @@ test.for([
           images: { runner: "image" },
           start,
           interceptOutboundHttps: async () => {},
+          interceptOutboundHttp: async () => {},
           running: true,
           async setInactivityTimeout() {},
           getTcpPort: () => ({ fetch }),
@@ -973,7 +986,12 @@ test.for([
           snapshotContainer,
           destroy,
         },
-        exports: { GitHubEgress: () => ({}), ModelEgress: () => ({}) },
+        exports: {
+          GitHubEgress: () => ({}),
+          ModelEgress: () => ({}),
+          BrowserRunEgress: () => ({}),
+          DevServerIngress: () => ({}),
+        },
       } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
       {
         DB,
@@ -1292,6 +1310,9 @@ function startingContainer(inspected: string, idle = false) {
     async interceptOutboundHttps(host: string) {
       order.push(`intercept ${host}`);
     },
+    async interceptOutboundHttp(host: string) {
+      order.push(`intercept ${host}`);
+    },
     start(options: { image?: string; containerSnapshot?: { id: string } }) {
       container.running = true;
       order.push(options.image ? "start image" : "start snapshot");
@@ -1327,7 +1348,12 @@ test("registers the intercepts again when a snapshot is not used after all", asy
     {
       storage: memoryStorage(new Map()),
       container,
-      exports: { GitHubEgress: () => ({}), ModelEgress: () => ({}) },
+      exports: {
+        GitHubEgress: () => ({}),
+        ModelEgress: () => ({}),
+        BrowserRunEgress: () => ({}),
+        DevServerIngress: () => ({}),
+      },
     } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
     {} as ConstructorParameters<typeof RunnerContainer>[1],
   );
@@ -1337,14 +1363,18 @@ test("registers the intercepts again when a snapshot is not used after all", asy
     { sessionId: "session", github: false },
     { id: "snapshot", image: "image" },
   );
-  expect(order).toStrictEqual([
+  const intercepts = [
     "intercept chatgpt.com",
     "intercept api.anthropic.com",
+    "intercept browser.tailos.internal",
+    "intercept *.dev.tailos.internal",
+  ];
+  expect(order).toStrictEqual([
+    ...intercepts,
     "start snapshot",
     "destroy",
     // A destroyed container loses its intercepts, and with them the CA.
-    "intercept chatgpt.com",
-    "intercept api.anthropic.com",
+    ...intercepts,
     "start image",
   ]);
 });
@@ -1358,6 +1388,8 @@ test.for([
       "destroy",
       "intercept chatgpt.com",
       "intercept api.anthropic.com",
+      "intercept browser.tailos.internal",
+      "intercept *.dev.tailos.internal",
       "start image",
     ],
   },
@@ -1372,7 +1404,12 @@ test.for([
       {
         storage: memoryStorage(new Map([["idleUntil", Date.now() + 60_000]])),
         container,
-        exports: { GitHubEgress: () => ({}), ModelEgress: () => ({}) },
+        exports: {
+          GitHubEgress: () => ({}),
+          ModelEgress: () => ({}),
+          BrowserRunEgress: () => ({}),
+          DevServerIngress: () => ({}),
+        },
       } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
       {} as ConstructorParameters<typeof RunnerContainer>[1],
     );

@@ -40,17 +40,13 @@
 /*
  * React Aria moves focus on hover, and browsers can report that focus as
  * :focus-visible. Its components mark keyboard focus with data-focus-visible,
- * so follow that instead.
- *
- * Input groups draw the outline around the group. They keep the browser's
- * :focus-visible, which also matches a clicked text input, to preserve the
- * composer's appearance on Home and Session.
+ * so follow that instead. Input groups draw the outline around the group.
  */
 :focus-visible:where(
   :not([data-rac]:not([data-focus-visible]), [data-slot="input-group-control"])
 ),
 [data-slot="input-group"]:has(
-  > [data-slot="input-group-control"]:focus-visible
+  > [data-slot="input-group-control"][data-focus-visible]
 ) {
   outline: 2px solid var(--primary);
   outline-offset: var(--focus-outline-offset, 4px);

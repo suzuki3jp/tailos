@@ -261,7 +261,7 @@ const environment = path.dirname(shellEnvironment.HOME);
 for (const dir of ["home", "tmp", "runtime", "cache", "tools/bin"]) {
   fs.writeFileSync(path.join(environment, dir, "probe"), "writable");
 }
-fs.writeFileSync(${JSON.stringify(capture)}, JSON.stringify({ shellEnvironment, env }));
+fs.writeFileSync(${JSON.stringify(capture)}, JSON.stringify({ args, shellEnvironment, env }));
 process.exit(1);`,
     { mode: 0o755 },
   );
@@ -282,8 +282,21 @@ process.exit(1);`,
     createCodexAgent().run(job, AbortSignal.timeout(10_000), process.cwd()),
   ).rejects.toThrow();
 
-  const { shellEnvironment, env } = JSON.parse(await readFile(capture, "utf8"));
+  const { args, shellEnvironment, env } = JSON.parse(
+    await readFile(capture, "utf8"),
+  );
   const environment = dirname(shellEnvironment.HOME);
+  // The browser, outside the work tree, and without asking for approval.
+  expect(shellEnvironment.TAILOS_BROWSER_CDP_URL).toBe(
+    "ws://browser.tailos.internal/",
+  );
+  expect(args).toEqual(
+    expect.arrayContaining([
+      `mcp_servers.playwright.command=${JSON.stringify(process.execPath)}`,
+      `mcp_servers.playwright.args=${JSON.stringify(["/app/browser-mcp.cjs", join(environment, "browser")])}`,
+      'mcp_servers.playwright.default_tools_approval_mode="approve"',
+    ]),
+  );
   expect(shellEnvironment.TMPDIR).toBe(join(environment, "tmp"));
   expect(shellEnvironment.XDG_RUNTIME_DIR).toBe(join(environment, "runtime"));
   expect(shellEnvironment.XDG_CACHE_HOME).toBe(join(environment, "cache"));
@@ -304,6 +317,26 @@ process.exit(1);`,
   await expect(stat(dirname(environment))).rejects.toMatchObject({
     code: "ENOENT",
   });
+});
+
+test("gives the browser to a Turn without a repository", async () => {
+  const launched: (string | undefined)[][] = [];
+  const agent = createCodexAgent(
+    (directory, workspace, environment, browserOutput) => {
+      launched.push([directory, workspace, environment, browserOutput]);
+      return spawn(process.execPath, ["-e", "process.exit(1)"], {
+        stdio: ["pipe", "pipe", "ignore"],
+      });
+    },
+  );
+
+  await expect(
+    agent.run(testJob(), AbortSignal.timeout(10_000)),
+  ).rejects.toThrow();
+  const [[directory, , environment, browserOutput]] = launched as string[][];
+  expect(environment).toBeUndefined();
+  // Outside the work tree, and removed with the Turn.
+  expect(browserOutput).toBe(join(dirname(directory!), "browser"));
 });
 
 test("a planning Routine's turn writes like any other Turn and may answer with questions alone", async () => {

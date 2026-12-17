@@ -55,6 +55,7 @@ Browser Run ─http://<port>.dev.tailos.internal ─(outboundByHost)─▶ DevSe
 ### 4. スクリーンショットの保存先：Agent のコマンド用ディレクトリの中（作業ツリーの外）
 
 - Playwright MCP の `--output-dir` を作業ツリーの外にする。作業ツリーの中にすると、Agent が画像を誤ってコミットしやすい。
+- コマンド用ディレクトリの `browser`。コマンド用ディレクトリのない Codex の Turn（リポジトリなし）では、Turn の一時ディレクトリの `browser`。どちらも Turn の終わりに消える。
 - #235 の画像を送るツールは、ここに保存されたファイルのパスを受け取る前提にする。
 
 ### 5. 保存するデータ：D1 と R2 のスキーマは変えない
@@ -81,6 +82,7 @@ Browser Run ─http://<port>.dev.tailos.internal ─(outboundByHost)─▶ DevSe
 - Agent がバックグラウンドで起動した dev server が、コマンドの終了後も動き続けるか（Codex・Claude）
 - `wrangler dev` と PR Preview で Browser binding を使えるか
 - `keepAlive` で閉じられた後に、中継と Playwright MCP が接続し直せるか
+- Phase 3 の後の本番での通しの動作（両エンジンから dev server を開いてスクリーンショットを撮る）
 
 ### Phase 1：Agent のサンドボックスを外す（Runner だけの PR、#236 で完了）
 
@@ -88,7 +90,7 @@ Browser Run ─http://<port>.dev.tailos.internal ─(outboundByHost)─▶ DevSe
 - `/app/runner.cjs` を root の所有にする
 - ブラウザとは独立して出せる。これだけで、Claude でも `npm run dev` で起動した dev server に `curl` で届くようになる
 
-### Phase 2：中継（API と Runner の PR）
+### Phase 2：中継（API と Runner の PR、#238）
 
 - `BROWSER` binding、BrowserRunEgress、DevServerIngress、DO でのセッションの取得と終了
 - Runner の 8080 に、DO から `127.0.0.1` の固定の 8 ポートへ転送する経路を追加する。要求の Host・Origin を `localhost:<ポート>` に書き換え、応答の `Location` と `Access-Control-Allow-Origin` を `<ポート>.dev.tailos.internal` に戻す
@@ -98,6 +100,9 @@ Browser Run ─http://<port>.dev.tailos.internal ─(outboundByHost)─▶ DevSe
 ### Phase 3：Playwright MCP と指示（Runner の PR）
 
 - イメージに Playwright MCP と Tailos の MCP Proxy を入れ、両エンジンに `playwright` として渡す（リポジトリを持たない Turn も含む）
+  - Proxy は `/app/browser-mcp.cjs`（`runner.cjs` と同じく root の所有）、Playwright MCP は `/opt/tailos-browser`。Playwright MCP は Runner の devDependency にも入れ、テストで実物のツール名と説明の追加を確かめる
+  - Claude Code では `allowedTools` に `mcp__playwright__*` を足す。Codex では `default_tools_approval_mode = "approve"` にする。`browser_navigate` などはページを変える・外部に出るツールとされ、承認を求められても答える人がいないため
+  - Codex は `instructions` をツールの名前空間の説明としてモデルに渡す（Codex のソースで確認）。念のため、dev server の開き方と検索に使わないことは `browser_navigate` の説明にも足す
 - `TAILOS_BROWSER_CDP_URL` を Agent のコマンドの環境変数に足す
 - Proxy が足す説明に、ブラウザは画面の確認に使い、検索には各エンジンの検索機能を使うこと、dev server を固定の 8 ポートのどれかで起動して `http://<ポート>.dev.tailos.internal` で開くこと、ページが別のポートの API などを呼ぶならその URL も同じ形にすることを書く。プロンプトの作業の指示（`workPrompt`）には足さない
 

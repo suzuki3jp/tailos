@@ -29,6 +29,7 @@ import {
   readGitHubTool,
 } from "@/github-tool.ts";
 import { trustEnvironment } from "@/egress.ts";
+import { browserMcpServer, browserServerName } from "@/browser-mcp.ts";
 import {
   agentCommandEnvironment,
   prepareAgentEnvironment,
@@ -118,12 +119,19 @@ function diagnosticOutcome(
 type LaunchCodex = (
   directory: string,
   workspace: string,
-  environment?: string,
+  environment: string | undefined,
+  browserOutput: string,
 ) => CodexProcess;
-const launchCodex: LaunchCodex = (directory, workspace, environment) => {
+const launchCodex: LaunchCodex = (
+  directory,
+  workspace,
+  environment,
+  browserOutput,
+) => {
   const shellEnvironment = environment
     ? agentCommandEnvironment(environment)
     : {};
+  const browser = browserMcpServer(browserOutput);
   return spawn(
     "codex",
     [
@@ -142,6 +150,14 @@ const launchCodex: LaunchCodex = (directory, workspace, environment) => {
       ]),
       "-c",
       `projects={${JSON.stringify(workspace)}={trust_level="untrusted"}}`,
+      "-c",
+      `mcp_servers.${browserServerName}.command=${JSON.stringify(browser.command)}`,
+      "-c",
+      `mcp_servers.${browserServerName}.args=${JSON.stringify(browser.args)}`,
+      // Without approval: Codex may ask before tools that change a page, and
+      // nobody answers it here.
+      "-c",
+      `mcp_servers.${browserServerName}.default_tools_approval_mode="approve"`,
     ],
     {
       cwd: directory,
@@ -186,7 +202,12 @@ export function createCodexAgent(
         }
         if (environment) await prepareAgentEnvironment(environment);
         return await runTurn(
-          launch(directory, cwd ?? directory, environment),
+          launch(
+            directory,
+            cwd ?? directory,
+            environment,
+            join(environment ?? root, "browser"),
+          ),
           cwd ?? directory,
           job,
           signal,

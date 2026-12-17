@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { delimiter, join } from "node:path";
+import { browserCdpUrl } from "@tailos/core/browser";
 import { prepareGitHubCli, trustEnvironment } from "@/egress.ts";
 
 function commandDirectories(root: string) {
@@ -30,6 +31,8 @@ export function agentCommandEnvironment(root: string) {
     ...directories,
     npm_config_prefix: tools,
     PATH: [join(tools, "bin"), tools, process.env.PATH].join(delimiter),
+    // The Turn's browser, for the Agent's own scripts.
+    TAILOS_BROWSER_CDP_URL: browserCdpUrl,
     ...trustEnvironment(),
   };
 }

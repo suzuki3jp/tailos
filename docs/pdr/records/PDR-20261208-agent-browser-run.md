@@ -5,7 +5,7 @@ key: agent.browser
 status: accepted
 date: "2026-12-08"
 areas: [agent, runner, api, security]
-keywords: [dev.tailos.internal, ポート, secure context, ブラウザ, Browser Run, Browser Rendering, スクリーンショット, スクショ, 動作確認, Playwright MCP, CDP, outboundByHost, Outbound Workers, Guardrails, interceptOutboundHttp, dev server, Before After, 録画, Live View]
+keywords: [Proxy, ツールの説明, instructions, dev.tailos.internal, ポート, secure context, ブラウザ, Browser Run, Browser Rendering, スクリーンショット, スクショ, 動作確認, Playwright MCP, CDP, outboundByHost, Outbound Workers, Guardrails, interceptOutboundHttp, dev server, Before After, 録画, Live View]
 paths:
   - apps/api/wrangler.jsonc
   - apps/api/src/worker.ts
@@ -24,11 +24,12 @@ decided_by: suzuki3jp
 
 すべての Turn で、Codex・Claude のどちらでも、Agent が Cloudflare Browser Run のブラウザを操作できるようにする。Project・Routine・Session の設定やリポジトリの有無では切り替えない。
 
-- 操作の手段は Playwright MCP とし、スクリーンショットはモデルにも返す。
+- 操作の手段は Playwright MCP とし、MCP サーバーの名前は `playwright` とする。スクリーンショットはモデルにも返す。
+- Tailos は Agent と Playwright MCP の間に Proxy を挟む。メッセージは素通しにし、ツールの説明とサーバーの説明（`instructions`）にだけ、Tailos の環境についての説明を足す。
 - Cloudflare の API トークンをコンテナに置かない。ブラウザのセッションは Durable Object が Browser binding で取得し、コンテナからの CDP の通信を Workers 側で中継する。どの Run の通信かは Workers 側の props で決め、コンテナから送られる値に頼らない。
 - dev server へは `outboundByHost` で Workers 側を経由して届かせ、インターネットに公開しない。ブラウザからは `http://<ポート>.dev.tailos.internal` で開き、コンテナの `127.0.0.1` の同じポートに届ける。ポートは 3000・3001・4173・4200・4321・5173・8000・8787 の 8 つに固定する。ほかのポートの dev server はブラウザから開けない。
 - 外部サイトへの通信を許可し、Guardrails で宛先を絞らない。
-- 使い道は指示で伝え、技術的には制限しない。Tailos の指示では、ブラウザは画面の動作確認に使い、検索には各エンジンの検索機能を使うよう伝える。
+- 使い道と dev server の開き方は Proxy が足す説明で伝え、技術的には制限しない。ブラウザは画面の動作確認に使い、検索には各エンジンの検索機能を使うこと、dev server は固定のポートで起動して下の URL で開くこと、ページが別のポートの API などを呼ぶならその URL も同じ形にすることを伝える。
 - 1 Turn で同時に使うセッションは 1 つとする。初めて使われたときに取得し、Turn が成功・失敗・中断のどれで終わっても閉じる。無操作で閉じるまでの時間（`keepAlive`）は 20 分とする。
 - 取得や操作の失敗はツールのエラーとして Agent に返し、Turn を失敗にしない。
 
@@ -38,7 +39,11 @@ decided_by: suzuki3jp
 
 外部通信は常に許可されており（[外部通信の判断](PDR-20261217-agent-egress-container.md)）、ブラウザだけを止めたり宛先を絞ったりしても持ち出しは防げない。そのため、設定による切り替えも Guardrails も設けない。リポジトリの有無で分けないのは、条件が増えるだけで得るものがないためである。
 
-使い道を指示に置くのは、何にブラウザを使うかは Agent への指示とハーネスの責務で、ブラウザを提供する仕組みに持たせると責務が混ざるためである。なお Browser Run の通信は常に bot として識別され、bot 対策のあるサイトは開けないことがある。
+Playwright MCP を使うのは、操作のツールを Tailos で作らずに済み、Codex と Claude の両方に MCP で同じものを渡せるためである。サーバーの名前はツール名の一部として Routine や対象リポジトリの指示に書かれうるので、ローカルで Playwright MCP を使うときの一般的な名前に揃える。
+
+説明を Proxy で足すのは、ブラウザの使い方をブラウザのツールの近くにまとめ、リポジトリの有無に関係なくツールと一緒に届けるためである。ツールの説明は Turn の最初から Agent の文脈に入るので、dev server を起動する前に目に入る。Proxy はツールを列挙し直さずに素通しにするので、Playwright MCP のツールが変わっても追従は要らない。
+
+使い道を技術的に制限しないのは、何にブラウザを使うかは Agent への指示とハーネスの責務で、ブラウザを提供する仕組みに持たせると責務が混ざるためである。なお Browser Run の通信は常に bot として識別され、bot 対策のあるサイトは開けないことがある。
 
 API トークンを置かないのは、外部に送られて困る認証情報をコンテナに置かない方針（外部通信の判断）に合わせるためである。
 
@@ -57,5 +62,7 @@ dev server の URL を固定のポートにするのは、Browser Run の制約�
 ## 選択肢と影響
 
 - ブラウザを使い始めた時点で待ち受けているポートを調べて登録する案: ポートは自由に選べるが、後から起動した dev server に届けるにはセッションを作り直す必要があり、開いていたページやログインの状態が消える。採らない。
+- Tailos がプロンプトに足す作業の指示で伝える案: 作業の指示はリポジトリを持つ Turn にしか足しておらず、ブラウザの説明がツールから離れる。採らない。
+- Agent が `localhost` を開こうとしたときに、説明付きのエラーを返す案: 拾えるのは最初の移動だけで、ページの中から `localhost` への通信は拾えない。説明で伝えれば足りるので採らない。
 - コンテナに Playwright と Chromium を入れる案: イメージが数百 MB 増え、Live View や録画も使えないので採らない。
 - 不利益: dev server のページは localhost でも HTTPS でもないので secure context にならず、`Secure` 属性の Cookie、`crypto.subtle`、Service Worker などは使えない。外部サイトの内容も Agent の判断に入る。利用時間と、待機中も含めた同時起動数に応じて料金がかかる。

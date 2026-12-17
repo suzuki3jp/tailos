@@ -13,7 +13,7 @@
 ## 全体の構成
 
 ```
-Agent ─MCP─▶ Playwright MCP（コンテナ内、エンジンのサンドボックスの外）
+Agent ─MCP─▶ Tailos の MCP Proxy ─MCP─▶ Playwright MCP（コンテナ内）
   ─CDP ws://browser.tailos.internal ─(interceptOutboundHttp)─▶ BrowserRunEgress（props: sessionId）
   ─▶ RunnerContainer DO：Turn で最初の接続時に acquire、Turn の終わりに close
 Browser Run ─http://<port>.dev.tailos.internal ─(outboundByHost)─▶ DevServerIngress（props: sessionId）
@@ -33,7 +33,8 @@ Browser Run ─http://<port>.dev.tailos.internal ─(outboundByHost)─▶ DevSe
 
 - ポートは 3000・3001・4173・4200・4321・5173・8000・8787 の 8 つに固定する。ブラウザのセッションを作るときに、8 つのホスト名をすべて `outboundByHost` に登録する。
 - Browser Run の制約による（PoC で確認）。`localhost` は Chrome のポリシーで開けず、ポートを含む URL は 403 になる。登録できるホスト名はワイルドカードなしで 8 個までで、セッションの開始時に固定される。
-- Runner は転送するときに、Host と Origin を `localhost:<ポート>` に書き換え、`Location` の `http://localhost:<ポート>` を元のホスト名に戻す。Vite や Next の Host チェックを通すためである。
+- Runner は転送するときに、Host と Origin を `localhost:<ポート>` に書き換え、応答の `Location` と `Access-Control-Allow-Origin` の `http://localhost:<ポート>` を元のホスト名に戻す。Vite や Next の Host チェックと、別のポートの API への CORS を通すためである。
+- ページの中に直接書かれた `http://localhost:<ポート>` の URL には届かない。フロントエンドが別のポートの API を呼ぶ構成では、その URL も `http://<ポート>.dev.tailos.internal` にして起動する必要がある。
 - コンテナでも `*.dev.tailos.internal` を横取りして Runner に回し、Agent の `curl` でもブラウザと同じ URL を使えるようにする。
 - dev server のページは secure context にならない。`Secure` 属性の Cookie、`crypto.subtle`、Service Worker などは使えない。
 - 外部サイトはこれまでどおり Browser Run から直接開く。
@@ -49,6 +50,7 @@ Browser Run ─http://<port>.dev.tailos.internal ─(outboundByHost)─▶ DevSe
 - サーバー名はツール名の一部になる（Claude では `mcp__playwright__browser_navigate` など）。Codex でも、ツールはサーバー名と組で呼ばれる。
 - ローカルの Claude Code で Playwright MCP を使うときの一般的な名前と揃える。対象リポジトリの指示に「Playwright MCP で確認する」と書かれていれば、そのまま通じる。
 - Playwright MCP のバージョンはイメージで固定する。上げるとツール名や引数が変わることがあるので、上げるときは PR で確かめる。
+- Agent に渡すのは Tailos の Proxy で、Proxy が Playwright MCP を子プロセスとして起動する。JSON-RPC は素通しにし、`tools/list` の応答で `browser_navigate` の説明に、`initialize` の応答で `instructions` に、Tailos の説明を足す。Codex が `instructions` を読まない場合は、`browser_navigate` の説明に寄せる。
 
 ### 4. スクリーンショットの保存先：Agent のコマンド用ディレクトリの中（作業ツリーの外）
 
@@ -89,15 +91,15 @@ Browser Run ─http://<port>.dev.tailos.internal ─(outboundByHost)─▶ DevSe
 ### Phase 2：中継（API と Runner の PR）
 
 - `BROWSER` binding、BrowserRunEgress、DevServerIngress、DO でのセッションの取得と終了
-- Runner の 8080 に、DO から `127.0.0.1` の固定の 8 ポートへ転送する経路を追加する（Host・Origin・`Location` の書き換えを含む）
+- Runner の 8080 に、DO から `127.0.0.1` の固定の 8 ポートへ転送する経路を追加する。要求の Host・Origin を `localhost:<ポート>` に書き換え、応答の `Location` と `Access-Control-Allow-Origin` を `<ポート>.dev.tailos.internal` に戻す
 - コンテナの `*.dev.tailos.internal` の横取り
 - API の Worker と Runner のイメージは同じデプロイで出るので、両方を 1 つの PR にまとめられる
 
 ### Phase 3：Playwright MCP と指示（Runner の PR）
 
-- イメージに Playwright MCP を入れ、両エンジンに渡す（リポジトリを持たない Turn も含む）
+- イメージに Playwright MCP と Tailos の MCP Proxy を入れ、両エンジンに `playwright` として渡す（リポジトリを持たない Turn も含む）
 - `TAILOS_BROWSER_CDP_URL` を Agent のコマンドの環境変数に足す
-- Tailos の指示（`agent-turns.ts` の `workPrompt` など）とツールの説明に、ブラウザは画面の確認に使い、検索には各エンジンの検索機能を使うこと、dev server を固定の 8 ポートのどれかで起動して `http://<ポート>.dev.tailos.internal` で開くことを書く
+- Proxy が足す説明に、ブラウザは画面の確認に使い、検索には各エンジンの検索機能を使うこと、dev server を固定の 8 ポートのどれかで起動して `http://<ポート>.dev.tailos.internal` で開くこと、ページが別のポートの API などを呼ぶならその URL も同じ形にすることを書く。プロンプトの作業の指示（`workPrompt`）には足さない
 
 ## この計画に含めないもの
 

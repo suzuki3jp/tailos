@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cloudflare, previewDatabase } from "./cloudflare.mjs";
 import { previewZone, webPreviewDomain, workers } from "./config.mjs";
+import { previewSeed } from "./seed.mjs";
 
 const domainsPath = "workers/domains";
 
@@ -37,7 +38,7 @@ async function webDomainChange() {
   };
 }
 
-function applyMigrations(database) {
+function prepareDatabase(database) {
   const temp = mkdtempSync(join(tmpdir(), "tailos-preview-db-"));
   const config = join(temp, "wrangler.json");
   try {
@@ -48,29 +49,30 @@ function applyMigrations(database) {
       config,
       JSON.stringify({ d1_databases: [{ ...database, migrations_dir }] }),
     );
-    execFileSync(
-      "pnpm",
-      [
-        "--filter",
-        "@tailos/api",
-        "exec",
-        "wrangler",
-        "d1",
-        "migrations",
-        "apply",
-        database.binding,
-        "--remote",
-        "--config",
-        config,
-      ],
-      { stdio: "inherit" },
-    );
+    const d1 = (...args) =>
+      execFileSync(
+        "pnpm",
+        [
+          "--filter",
+          "@tailos/api",
+          "exec",
+          "wrangler",
+          "d1",
+          ...args,
+          "--remote",
+          "--config",
+          config,
+        ],
+        { stdio: "inherit" },
+      );
+    d1("migrations", "apply", database.binding);
+    d1("execute", database.binding, "--command", previewSeed);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
 }
 
-export async function setupPreview(migrate = applyMigrations) {
+export async function setupPreview(prepare = prepareDatabase) {
   const database = await previewDatabase();
   const apiSubdomainPath = `workers/scripts/${workers.api}/subdomain`;
   const [web, { result: api }] = await Promise.all([
@@ -105,7 +107,7 @@ export async function setupPreview(migrate = applyMigrations) {
       `Enabled workers.dev Preview URLs for ${workers.api}\n`,
     );
   }
-  migrate(database);
+  prepare(database);
 }
 
 if (import.meta.main) await setupPreview();

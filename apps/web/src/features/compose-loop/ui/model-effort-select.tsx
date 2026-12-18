@@ -58,11 +58,14 @@ export function ModelEffortSelect({
   onValueChange,
   disabled,
   engine,
+  placement = "top end",
 }: {
   value: ModelSelection;
   onValueChange: (value: ModelSelection) => void;
   disabled?: boolean;
   engine?: AgentEngine;
+  /** Where the menu opens: above the button unless the page wants below. */
+  placement?: "top end" | "bottom end";
 }) {
   const providers = (engine ? [engine] : agentEngines).map((provider) => {
     const choices = modelChoices(provider);
@@ -125,7 +128,7 @@ export function ModelEffortSelect({
       </Button>
       <DropdownMenuContent
         aria-label="Model and effort"
-        placement="top end"
+        placement={placement}
         className="min-w-56"
       >
         {providers.map(({ engine: provider, listed }) => (

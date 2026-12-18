@@ -10,6 +10,7 @@ export const cn = createCn({
             "display",
             "page-title",
             "section-title",
+            "item-title",
             "body",
             "caption",
             "control",

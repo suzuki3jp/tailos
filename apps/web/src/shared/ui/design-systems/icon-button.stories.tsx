@@ -6,22 +6,30 @@ import { IconButton } from "./icon-button";
 const meta = preview.meta({
   title: "Design Systems/IconButton",
   component: IconButton,
-  args: { onPress: fn() },
-  argTypes: { children: { control: false } },
+  args: {
+    "aria-label": "Add",
+    children: <IconPlus aria-hidden="true" />,
+    onPress: fn(),
+  },
+  argTypes: {
+    children: { control: false },
+    size: { control: "inline-radio", options: ["sm", "md", "lg"] },
+  },
 });
 
-export const Add = meta.story({
-  args: { "aria-label": "Add", children: <IconPlus aria-hidden="true" /> },
-});
+/** 24px. */
+export const Small = meta.story({ args: { size: "sm" } });
+
+/** 28px. */
+export const Medium = meta.story({});
+
+/** 32px, as in Modal. */
+export const Large = meta.story({ args: { size: "lg" } });
 
 export const Close = meta.story({
   args: { "aria-label": "Close", children: <IconX aria-hidden="true" /> },
 });
 
-export const Disabled = meta.story({
-  args: {
-    "aria-label": "Add",
-    isDisabled: true,
-    children: <IconPlus aria-hidden="true" />,
-  },
-});
+export const Invalid = meta.story({ args: { isInvalid: true } });
+
+export const Disabled = meta.story({ args: { isDisabled: true } });

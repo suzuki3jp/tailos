@@ -62,7 +62,7 @@ export function Modal({
                 >
                   {title}
                 </Heading>
-                <IconButton aria-label="Close" onPress={close}>
+                <IconButton size="lg" aria-label="Close" onPress={close}>
                   <IconX aria-hidden="true" />
                 </IconButton>
               </div>

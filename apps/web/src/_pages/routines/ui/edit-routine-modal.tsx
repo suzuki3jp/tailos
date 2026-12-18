@@ -27,16 +27,20 @@ function EditRoutineForm({
 }) {
   const client = useQueryClient();
   const triggersId = useId();
-  const [draft, setDraft] = useState<RoutineDraft>(() => routineDraft(routine));
+  // The Routine as it was when the modal opened. The list can be read again
+  // meanwhile; saving with its revision lets the API refuse to overwrite a
+  // change made elsewhere.
+  const [base] = useState(routine);
+  const [draft, setDraft] = useState<RoutineDraft>(() => routineDraft(base));
   const save = useMutation({
     mutationFn: () =>
-      saveRoutine(projectId, routineSettings(routine, draft), routine),
+      saveRoutine(projectId, routineSettings(base, draft), base),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: routinesKey(projectId) });
       close();
     },
   });
-  const changed = isRoutineChanged(routine, draft);
+  const changed = isRoutineChanged(base, draft);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -1,11 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
-import { api, responseErrorCode } from "@/shared/api";
-import { RoutineRequestError, type Routine } from "@/entities/routine";
+import { api } from "@/shared/api";
+import { RoutineRequestError } from "@/entities/routine";
 const routes = api.projects[":projectId"].routines;
-export type RoutineSettings = Omit<
-  Routine,
-  "id" | "projectId" | "revision" | "deletedAt"
->;
 export const routineHistoryKey = (projectId: string) => [
   "routine-history",
   projectId,
@@ -25,45 +21,4 @@ export function routineHistoryQueryOptions(projectId: string, before?: number) {
       return response.json();
     },
   });
-}
-async function check(response: Pick<Response, "ok" | "status" | "json">) {
-  if (response.ok) return;
-  const error = await responseErrorCode(response);
-  if (error === "configuration_unverified")
-    throw new Error(
-      "Model Provider の接続、または既定モデルで effort を使えるかを確認できません。有効にするには接続を確認するか、モデルを指定してください。無効状態なら保存できます。",
-    );
-  if (error === "unsupported_model" || error === "unsupported_effort")
-    throw new Error(
-      "選択したモデルまたは effort は利用できません。対応する設定を確認してください。",
-    );
-  const messages: Partial<Record<number, string>> = {
-    409: "設定が変更されています。一覧を更新してから保存してください。",
-    401: "ログインし直してください。",
-  };
-  throw new Error(
-    messages[response.status] ??
-      "Routine を保存できませんでした。入力や接続を確認してください。",
-  );
-}
-export async function saveRoutine(
-  projectId: string,
-  settings: RoutineSettings,
-  current?: Routine,
-) {
-  const response = current
-    ? await routes[":id"].$post({
-        param: { projectId, id: current.id },
-        json: { ...settings, revision: current.revision },
-      })
-    : await routes.$post({ param: { projectId }, json: settings });
-  await check(response);
-}
-export async function deleteRoutine(projectId: string, current: Routine) {
-  await check(
-    await routes[":id"].delete.$post({
-      param: { projectId, id: current.id },
-      json: { revision: current.revision },
-    }),
-  );
 }

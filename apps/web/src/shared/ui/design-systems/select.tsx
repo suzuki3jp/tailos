@@ -15,6 +15,7 @@ import {
   type PopoverProps,
   type SelectProps as AriaSelectProps,
 } from "react-aria-components/Select";
+import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { Label } from "./label";
 
@@ -42,6 +43,8 @@ export type SelectOption = {
   label: string;
   description?: string;
   disabled?: boolean;
+  /** A 16px icon before the label, in the list and once chosen. */
+  icon?: ReactNode;
 };
 
 export type SelectGroup = {
@@ -92,10 +95,18 @@ export function Select({
         data-slot="select-trigger"
         className={selectTriggerVariants({ size, variant })}
       >
-        <SelectValue className="min-w-0 flex-1 truncate text-left data-placeholder:text-muted-foreground">
-          {({ selectedText, defaultChildren }) =>
-            selectedText || defaultChildren
-          }
+        <SelectValue className="flex min-w-0 flex-1 items-center gap-2 text-left data-placeholder:text-muted-foreground">
+          {({ selectedText, defaultChildren, state }) => {
+            const icon = optionIcon(options, state.value);
+            return (
+              <>
+                {icon && <OptionIcon>{icon}</OptionIcon>}
+                <span className="min-w-0 truncate">
+                  {selectedText || defaultChildren}
+                </span>
+              </>
+            );
+          }}
         </SelectValue>
         <IconChevronDown
           aria-hidden="true"
@@ -107,7 +118,7 @@ export function Select({
         placement={placement}
         offset={4}
         className={cn(
-          "z-50 flex max-h-(--available-height) w-(--trigger-width) min-w-36 flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 motion-safe:data-entering:animate-in motion-safe:data-entering:fade-in-0 motion-safe:data-exiting:animate-out motion-safe:data-exiting:fade-out-0 duration-100",
+          "z-50 flex max-h-(--available-height) w-max max-w-[calc(100vw-2rem)] min-w-[max(9rem,var(--trigger-width))] flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 motion-safe:data-entering:animate-in motion-safe:data-entering:fade-in-0 motion-safe:data-exiting:animate-out motion-safe:data-exiting:fade-out-0 duration-100",
           popoverClassName,
         )}
       >
@@ -132,15 +143,37 @@ export function Select({
   );
 }
 
-function SelectItem({ id, label, description, disabled }: SelectOption) {
+function optionIcon(
+  options: readonly (SelectOption | SelectGroup)[],
+  value: unknown,
+) {
+  if (value === null || value === undefined) return undefined;
+  return options
+    .flatMap((option) => ("options" in option ? option.options : [option]))
+    .find(({ id }) => id === String(value))?.icon;
+}
+
+function OptionIcon({ children }: { children: ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex w-5 shrink-0 items-center justify-center p-0.5 text-foreground [&_svg]:size-4"
+    >
+      {children}
+    </span>
+  );
+}
+
+function SelectItem({ id, label, description, disabled, icon }: SelectOption) {
   return (
     <ListBoxItem
       id={id}
       textValue={label}
       isDisabled={disabled}
       data-slot="select-item"
-      className="group/option relative flex w-full items-center rounded-md py-1 pr-8 pl-1.5 text-sm outline-none select-none data-disabled:cursor-default data-disabled:opacity-50 data-focused:bg-accent data-focused:text-accent-foreground"
+      className="group/option relative flex w-full items-center gap-2 rounded-md py-1 pr-8 pl-1.5 text-sm outline-none select-none data-disabled:cursor-default data-disabled:opacity-50 data-focused:bg-accent data-focused:text-accent-foreground"
     >
+      {icon && <OptionIcon>{icon}</OptionIcon>}
       <span className="flex min-w-0 flex-col gap-1 wrap-anywhere">
         <Text slot="label">{label}</Text>
         {description && (

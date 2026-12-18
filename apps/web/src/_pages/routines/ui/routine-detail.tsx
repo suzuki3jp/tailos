@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { IconBrandGithub, IconClock } from "@tabler/icons-react";
 import { scheduleLabel, type Routine } from "@/entities/routine";
@@ -11,6 +11,7 @@ import { RequestState } from "@/widgets/request-state";
 import { requestErrorStatus } from "@/shared/api";
 import { Button, Switch } from "@/shared/ui/design-systems";
 import { routineSessionsQueryOptions } from "../api/routine-sessions";
+import { EditRoutineModal } from "./edit-routine-modal";
 import {
   triggerCondition,
   triggerEvent,
@@ -113,6 +114,7 @@ function RoutineSessions({ projectId, routineId }: Props) {
 export function RoutineDetail({ projectId, routineId }: Props) {
   const routines = useQuery(pageRoutinesQueryOptions(projectId));
   const projects = useQuery(projectsQueryOptions());
+  const [editing, setEditing] = useState(false);
   if (routines.isPending)
     return (
       <p role="status" className="text-caption text-muted-foreground">
@@ -150,13 +152,19 @@ export function RoutineDetail({ projectId, routineId }: Props) {
             Enabled
           </Switch>
           <div className="flex items-center gap-1.5">
-            <Button isDisabled>Edit</Button>
+            <Button onPress={() => setEditing(true)}>Edit</Button>
             <Button variant="destructive" isDisabled>
               Delete
             </Button>
           </div>
         </div>
       </header>
+      <EditRoutineModal
+        projectId={projectId}
+        routine={routine}
+        isOpen={editing}
+        onOpenChange={setEditing}
+      />
       <Section title="Triggers">
         <ul className="flex w-full max-w-90 flex-col divide-y divide-border">
           <TriggerItem trigger={routine.trigger} repository={repository} />

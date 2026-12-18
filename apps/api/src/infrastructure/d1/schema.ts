@@ -97,6 +97,7 @@ export const sessions = sqliteTable(
       .notNull()
       .default(false),
     trigger: text("trigger_metadata"),
+    lastSeenAt: integer("last_seen_at"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull().default(0),
   },

@@ -7,6 +7,7 @@ import {
 
 export type SessionPosition = { updatedAt: number; id: string };
 export type SessionSummary = SessionPosition & {
+  unread: boolean;
   title: string;
   trigger: {
     kind: "github.issue" | "github.pull-request";

@@ -72,6 +72,7 @@ const notConnected = {
 export function createSessionRoutes<Detail>(
   store: (env: Bindings) => SessionStore<Detail> &
     SessionListStore & {
+      markSeen(id: string, ownerId: string, updatedAt: number): Promise<void>;
       projectName(id: string, ownerId: string): Promise<string | null>;
     },
   operatorAuth: ReturnType<typeof createOperatorAuth>,
@@ -113,6 +114,23 @@ export function createSessionRoutes<Detail>(
         await listSessions(store(c.env), c.var.operatorUserId, input),
       );
     })
+    .post(
+      "/:id/seen",
+      bodyLimit({ maxSize: 1024 }),
+      jsonInput(
+        v.strictObject({
+          updatedAt: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+        }),
+      ),
+      async (c) => {
+        await store(c.env).markSeen(
+          c.req.param("id"),
+          c.var.operatorUserId,
+          c.req.valid("json").updatedAt,
+        );
+        return c.body(null, 204);
+      },
+    )
     .get("/:id", async (c) => {
       const detail = await store(c.env).read(
         c.req.param("id"),

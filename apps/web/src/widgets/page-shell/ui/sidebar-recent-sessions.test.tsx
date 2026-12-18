@@ -20,6 +20,7 @@ function session(index: number): AccountSession {
     title: `Session ${index}`,
     createdAt: 1_600_000_000_000,
     updatedAt: 1_700_000_000_000 - index,
+    unread: false,
     trigger: null,
     latestRun: { id: `r${index}`, status: "running", errorCode: null },
     project: { id: "p1" },
@@ -34,9 +35,10 @@ function render(client: QueryClient, activeSessionId?: string) {
   );
 }
 
-test("lists up to ten account-wide Sessions once, marking the open one without unread marks", () => {
+test("lists up to ten account-wide Sessions once, marking the open and unread ones independently", () => {
   const client = new QueryClient();
   const first = Array.from({ length: 8 }, (_, index) => session(index + 1));
+  first[0] = { ...session(1), unread: true };
   // A Session updated between pages can appear on both.
   const second = [session(8), ...[9, 10, 11].map(session)];
   client.setQueryData(accountSessionsQueryOptions().queryKey, {
@@ -58,7 +60,7 @@ test("lists up to ten account-wide Sessions once, marking the open one without u
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
     expect(html).toMatch(/href="\/p1\/sessions\/s2"[^>]*aria-current="page"/);
     // Run state is not read state.
-    expect(html).not.toContain("Unread");
+    expect(html.match(/Unread/g)).toHaveLength(1);
     expect(html).not.toContain("Load more");
   } finally {
     client.clear();

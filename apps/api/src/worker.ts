@@ -13,6 +13,7 @@ import { observeRun } from "@/infrastructure/diagnostics/store.ts";
 import { deliverTimelineNotifications } from "@/infrastructure/cloudflare/session-stream.ts";
 import { expireTimeline } from "@/infrastructure/d1/timeline.ts";
 import { runStarter } from "@/infrastructure/cloudflare/run-start.ts";
+import { startScheduledRoutines } from "@/bootstrap/scheduled-routines.ts";
 
 export {
   BrowserRunEgress,
@@ -40,7 +41,7 @@ export class BrowserApiProxy extends WorkerEntrypoint<Bindings> {
 export default {
   fetch: app.fetch,
   scheduled(
-    _controller: ScheduledController,
+    controller: ScheduledController,
     env: Bindings,
     ctx: ExecutionContext,
   ) {
@@ -51,6 +52,9 @@ export default {
     const runner = env.RUNNER;
     const schedule = runStarter(env);
     if (!runner || !schedule) throw new Error("Missing runner binding");
+    ctx.waitUntil(
+      startScheduledRoutines(env, controller.scheduledTime, schedule),
+    );
     ctx.waitUntil(
       rescheduleDueRuns(
         (now) => listDueRunIds(env.DB, now),

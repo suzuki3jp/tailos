@@ -1,6 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { ExecutionContext, githubJobContext } from "@tailos/core/runner";
-import { and, asc, desc, eq, exists, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { SessionStore } from "@/application/sessions/create-session.ts";
 import {
@@ -11,6 +11,7 @@ import {
   runs,
   sessionMessages,
   sessions,
+  triggerEvents,
 } from "@/infrastructure/d1/schema.ts";
 import type { SessionListStore } from "@/application/sessions/list-sessions.ts";
 import * as v from "valibot";
@@ -85,17 +86,33 @@ export function d1Sessions(database: D1Database) {
               : eq(sessions.projectId, projectId),
             routineId === undefined
               ? undefined
-              : exists(
-                  db
-                    .select({ id: routineSessions.sessionId })
-                    .from(routineSessions)
-                    .where(
-                      and(
-                        eq(routineSessions.sessionId, sessions.id),
-                        eq(routineSessions.ownerId, ownerId),
-                        eq(routineSessions.routineId, routineId),
+              : or(
+                  exists(
+                    db
+                      .select({ id: routineSessions.sessionId })
+                      .from(routineSessions)
+                      .where(
+                        and(
+                          eq(routineSessions.sessionId, sessions.id),
+                          eq(routineSessions.ownerId, ownerId),
+                          eq(routineSessions.routineId, routineId),
+                        ),
                       ),
-                    ),
+                  ),
+                  exists(
+                    db
+                      .select({ id: triggerEvents.id })
+                      .from(triggerEvents)
+                      .innerJoin(runs, eq(runs.id, triggerEvents.runId))
+                      .where(
+                        and(
+                          eq(runs.sessionId, sessions.id),
+                          eq(triggerEvents.routineId, routineId),
+                          eq(triggerEvents.source, "schedule"),
+                          eq(triggerEvents.disposition, "started"),
+                        ),
+                      ),
+                  ),
                 ),
             before
               ? sql`(${sessions.updatedAt}, ${sessions.id}) < (${before.updatedAt}, ${before.id})`

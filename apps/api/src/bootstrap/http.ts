@@ -56,22 +56,13 @@ import { createMcpRoutes } from "@/presentation/http/handlers/mcp/mcp.ts";
 import { createMcpKeyRoutes } from "@/presentation/http/handlers/mcp-keys/mcp-keys.ts";
 import { d1McpKeys } from "@/infrastructure/d1/mcp-keys.ts";
 import { d1Projects } from "@/infrastructure/d1/projects.ts";
-import { GitHubApp } from "@/infrastructure/github/app.ts";
+import { githubApp } from "./github-app.ts";
 import { createProjectRoutes } from "@/presentation/http/handlers/projects/projects.ts";
 import { directBrowserApiPath, webBrowserApiPath } from "@tailos/core/auth";
 import { createAccountProfileRoutes } from "@/presentation/http/handlers/account/profile.ts";
 import { readAccountProfile } from "@/infrastructure/d1/account.ts";
 
 const operatorAuth = createOperatorAuth(getLoginSession);
-
-function githubApp(env: Bindings) {
-  if (!env.TAILOS_GH_APP_ID || !env.TAILOS_GH_APP_PRIVATE_KEY)
-    throw new Error("GitHub App is not configured");
-  return new GitHubApp({
-    appId: env.TAILOS_GH_APP_ID,
-    privateKey: env.TAILOS_GH_APP_PRIVATE_KEY,
-  });
-}
 
 const agentConnected =
   (env: Bindings): AgentConnected =>

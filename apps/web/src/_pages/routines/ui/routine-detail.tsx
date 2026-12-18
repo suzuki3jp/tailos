@@ -2,8 +2,8 @@
 
 import { useId, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { IconBrandGithub } from "@tabler/icons-react";
-import type { Routine } from "@/entities/routine";
+import { IconBrandGithub, IconClock } from "@tabler/icons-react";
+import { scheduleLabel, type Routine } from "@/entities/routine";
 import { pageRoutinesQueryOptions } from "../api/routines";
 import { SessionRow } from "@/entities/session";
 import { projectsQueryOptions } from "@/features/select-project";
@@ -41,6 +41,22 @@ function TriggerItem({
   trigger: Routine["trigger"];
   repository?: string;
 }) {
+  if (trigger.type === "schedule")
+    return (
+      <li className="flex flex-col p-3">
+        <p className="flex items-center gap-3 text-body leading-4 font-medium text-foreground">
+          <IconClock
+            aria-hidden="true"
+            size={20}
+            className="shrink-0 text-foreground-strong"
+          />
+          {scheduleLabel(trigger.schedule)}
+        </p>
+        <p className="pl-8 text-caption text-muted-foreground">
+          タイムゾーン {trigger.schedule.timeZone}
+        </p>
+      </li>
+    );
   return (
     <li className="flex flex-col p-3">
       <p className="flex items-center gap-3 text-body leading-4 font-medium text-foreground">

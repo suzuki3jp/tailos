@@ -2,7 +2,8 @@ import * as v from "valibot";
 import { agentEngines, supportsSelection } from "@tailos/core/models";
 import type { AgentConnected } from "@/application/auth/agent-connection.ts";
 import { promptText, pullRequestTriggerTypes } from "@tailos/core/runner";
-import { allowedActors, projectName } from "@/application/projects/settings.ts";
+import { projectName } from "@/application/projects/settings.ts";
+import { schedule } from "./schedule.ts";
 
 export const implementationPrompt =
   "Implement the GitHub issue identified by the structured job context. Read the issue using tailos_github_get, make the required changes, and run relevant checks. Commit the changes on a new branch, push it, and open a pull request with gh whose body includes Closes #<issue number>. Summarize the result with the pull request URL.";
@@ -52,31 +53,51 @@ const pullRequestTrigger = v.strictObject({
   version: v.literal(1),
   type: v.picklist(pullRequestTriggerTypes),
 });
+const scheduleTrigger = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("schedule"),
+  schedule,
+});
 const option = v.pipe(
   v.string(),
   v.trim(),
   v.minLength(1),
   v.check((value) => !/[\p{Cc}\u2028\u2029]/u.test(value)),
 );
-export const routineSettings = v.strictObject({
+const routineFields = {
   name: projectName,
   enabled: v.optional(v.boolean(), false),
   trigger: v.variant("type", [
     labelTrigger,
     commentTrigger,
     pullRequestTrigger,
+    scheduleTrigger,
   ]),
-  allowedActors,
+  allowedActors: v.pipe(v.array(v.string()), v.maxLength(100)),
   prompt: promptText,
   engine: v.picklist(agentEngines),
   model: v.optional(option),
   effort: v.optional(option),
-});
+};
+const revision = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
+const settingsObject = v.strictObject(routineFields);
+const checkActors = ({
+  trigger,
+  allowedActors,
+}: v.InferOutput<typeof settingsObject>) =>
+  trigger.type === "schedule"
+    ? allowedActors.length === 0
+    : allowedActors.length > 0;
+export const routineSettings = v.pipe(settingsObject, v.check(checkActors));
+export const routineUpdate = v.pipe(
+  v.strictObject({ ...routineFields, revision }),
+  v.check((settings) => checkActors(settings)),
+);
 export const routine = v.strictObject({
-  ...routineSettings.entries,
+  ...routineFields,
   id: v.pipe(v.string(), v.uuid()),
   projectId: v.pipe(v.string(), v.uuid()),
-  revision: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+  revision,
   deletedAt: v.nullable(v.number()),
 });
 export type RoutineSettings = v.InferOutput<typeof routineSettings>;

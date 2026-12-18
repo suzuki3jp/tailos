@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import type { Routine } from "@/entities/routine";
+import { scheduleLabel, type Routine } from "@/entities/routine";
 import { pageRoutinesQueryOptions } from "../api/routines";
 import { routinePath } from "@/shared/lib/routine-path";
 import { RequestState } from "@/widgets/request-state";
@@ -28,10 +28,17 @@ function RoutineItem({ routine }: { routine: Routine }) {
           aria-hidden="true"
           className="size-0.75 rounded-xs bg-muted-foreground"
         />
-        <span>
-          {triggerSubject(routine.trigger)} on{" "}
-          <span className="capitalize">{triggerEvent(routine.trigger)}</span>
-        </span>
+        {routine.trigger.type === "schedule" ? (
+          <span>
+            {scheduleLabel(routine.trigger.schedule)} ·{" "}
+            {routine.trigger.schedule.timeZone}
+          </span>
+        ) : (
+          <span>
+            {triggerSubject(routine.trigger)} on{" "}
+            <span className="capitalize">{triggerEvent(routine.trigger)}</span>
+          </span>
+        )}
       </span>
     </Link>
   );

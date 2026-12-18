@@ -148,3 +148,59 @@ test("Routine API authenticates ownership and Origin, permits unverified disable
   expect(connected).not.toHaveBeenCalled();
   expect((await send(`/${saved.id}/delete`, { revision: 2 })).status).toBe(409);
 });
+
+test.each([
+  {
+    name: "scheduled trigger with allowed actors",
+    trigger: {
+      version: 1,
+      type: "schedule",
+      schedule: { frequency: "hourly", minute: 15, timeZone: "UTC" },
+    },
+    allowedActors: ["builder"],
+  },
+  {
+    name: "GitHub trigger without allowed actors",
+    trigger: { version: 1, type: "github.issue-label", label: "build" },
+    allowedActors: [],
+  },
+])(
+  "Routine API rejects $name on create and update",
+  async ({ trigger, allowedActors }) => {
+    const store = vi.fn(() => {
+      throw new Error(
+        "Invalid input must be rejected before accessing the store",
+      );
+    });
+    const app = new Hono<{ Bindings: Bindings }>().route(
+      "/projects/:projectId/routines",
+      createRoutineRoutes(
+        store,
+        () => async () => false,
+        (_c, next) => next(),
+      ),
+    );
+    const path = `/projects/${crypto.randomUUID()}/routines`;
+    const settings = {
+      name: "Build",
+      trigger,
+      allowedActors,
+      prompt: "Run the repository checks",
+      engine: "codex",
+    };
+
+    for (const [url, body] of [
+      [path, settings],
+      [`${path}/${crypto.randomUUID()}`, { ...settings, revision: 1 }],
+    ] as const) {
+      const response = await app.request(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "invalid_input" });
+    }
+    expect(store).not.toHaveBeenCalled();
+  },
+);

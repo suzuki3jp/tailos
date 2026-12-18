@@ -29,6 +29,21 @@ const parse = (row: Row): Routine =>
     revision: row.revision,
     deletedAt: row.deleted_at,
   });
+
+export async function scheduledRoutineCandidates(
+  db: D1Database,
+  scheduledAt: number,
+): Promise<Routine[]> {
+  const rows = await db
+    .prepare(`SELECT r.* FROM routines r JOIN projects p ON p.id = r.project_id
+      WHERE p.deleted_at IS NULL AND r.deleted_at IS NULL
+      AND r.updated_at <= ?
+      AND json_extract(r.config, '$.enabled') = 1
+      AND json_extract(r.config, '$.trigger.type') = 'schedule'`)
+    .bind(scheduledAt)
+    .all<Row>();
+  return rows.results.map(parse);
+}
 export function d1Routines(db: D1Database): RoutineStore {
   const owned = (ownerId: string, projectId: string, includeDeleted = false) =>
     db

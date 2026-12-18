@@ -17,13 +17,15 @@ const triggerEvents = {
   "github.pr-updated": "updated",
   "github.pr-commented": "commented",
   "github.pr-comment-deleted": "comment deleted",
-} satisfies Record<Routine["trigger"]["type"], string>;
+} satisfies Record<GithubTrigger["type"], string>;
 
-export function triggerEvent(trigger: Routine["trigger"]) {
+type GithubTrigger = Exclude<Routine["trigger"], { type: "schedule" }>;
+
+export function triggerEvent(trigger: GithubTrigger) {
   return triggerEvents[trigger.type];
 }
 
-export function triggerSubject(trigger: Routine["trigger"]) {
+export function triggerSubject(trigger: GithubTrigger) {
   return trigger.type === "github.issue-label" ||
     trigger.type === "github.issue-comment"
     ? "Issue"

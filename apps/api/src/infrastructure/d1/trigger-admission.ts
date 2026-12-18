@@ -25,15 +25,34 @@ export async function admitTrigger(
   const active = `concurrency_key = ? AND status IN ${activeRunStatusSql}`;
   const delivery = "source = ? AND idempotency_key = ?";
   const created = "EXISTS (SELECT 1 FROM sessions WHERE id = ?)";
+  const projectCurrent = `(? IS NULL OR EXISTS (
+    SELECT 1 FROM projects WHERE id = ? AND revision = ? AND deleted_at IS NULL
+  ))`;
+  const routineCurrent = `(? IS NULL OR EXISTS (
+    SELECT 1 FROM routines WHERE id = ? AND revision = ? AND project_id = ?
+      AND deleted_at IS NULL AND json_extract(config, '$.enabled') = 1
+      AND json_extract(config, '$.trigger.type') = 'schedule'
+  ))`;
+  const current = [
+    input.projectRevision ?? null,
+    input.projectId ?? null,
+    input.projectRevision ?? null,
+    input.routine?.id ?? null,
+    input.routine?.id ?? null,
+    input.routine?.revision ?? null,
+    input.projectId ?? null,
+  ];
 
-  const results = await db.batch<Admission | { projectCurrent: number }>([
+  const results = await db.batch<
+    (Admission & { eventId: string }) | { configCurrent: number }
+  >([
     db
       .prepare(
         `INSERT INTO sessions (id, owner_id, project_id, target, title, trigger_metadata, created_at)
        SELECT ?, ?, ?, ?, ?, ?, ?
        WHERE NOT EXISTS (SELECT 1 FROM trigger_events WHERE ${delivery})
          AND NOT EXISTS (SELECT 1 FROM runs WHERE ${active})
-         AND (? IS NULL OR EXISTS (SELECT 1 FROM projects WHERE id = ? AND revision = ? AND deleted_at IS NULL))`,
+         AND ${projectCurrent} AND ${routineCurrent}`,
       )
       .bind(
         sessionId,
@@ -46,9 +65,7 @@ export async function admitTrigger(
         input.source,
         input.idempotencyKey,
         scope,
-        input.projectRevision ?? null,
-        input.projectId ?? null,
-        input.projectRevision ?? null,
+        ...current,
       ),
     db
       .prepare(
@@ -93,9 +110,9 @@ export async function admitTrigger(
       .bind(runId),
     db
       .prepare(
-        `INSERT INTO trigger_events (id, run_id, source, idempotency_key, disposition, received_at, delivery_id)
-       SELECT ?, id, ?, ?, CASE WHEN id = ? THEN 'started' ELSE 'coalesced' END, ?, ?
-       FROM runs WHERE ${active}
+        `INSERT INTO trigger_events (id, run_id, source, idempotency_key, disposition, received_at, delivery_id, routine_id, routine_revision)
+       SELECT ?, id, ?, ?, CASE WHEN id = ? THEN 'started' ELSE 'coalesced' END, ?, ?, ?, ?
+       FROM runs WHERE ${active} AND (? IS NULL OR id = ?)
        ON CONFLICT (source, idempotency_key) DO NOTHING`,
       )
       .bind(
@@ -105,7 +122,11 @@ export async function admitTrigger(
         runId,
         now,
         input.deliveryId ?? null,
+        input.routine?.id ?? null,
+        input.routine?.revision ?? null,
         scope,
+        input.routine?.id ?? null,
+        runId,
       ),
     // The winning run may have been admitted by the previous Worker after the
     // migration. Backfill only facts that are present in its business rows.
@@ -187,7 +208,7 @@ export async function admitTrigger(
       ),
     db
       .prepare(
-        `SELECT runs.session_id AS sessionId, trigger_events.run_id AS runId, disposition
+        `SELECT runs.session_id AS sessionId, trigger_events.run_id AS runId, disposition, trigger_events.id AS eventId
        FROM trigger_events JOIN runs ON runs.id = trigger_events.run_id
        JOIN sessions ON sessions.id = runs.session_id
        WHERE ${delivery} AND sessions.owner_id = ?`,
@@ -195,21 +216,20 @@ export async function admitTrigger(
       .bind(input.source, input.idempotencyKey, input.ownerId),
     db
       .prepare(
-        `SELECT (? IS NULL OR EXISTS (SELECT 1 FROM projects WHERE id = ? AND revision = ? AND deleted_at IS NULL)) AS projectCurrent`,
+        `SELECT ${projectCurrent} AND ${routineCurrent} AS configCurrent`,
       )
-      .bind(
-        input.projectRevision ?? null,
-        input.projectId ?? null,
-        input.projectRevision ?? null,
-      ),
+      .bind(...current),
   ]);
   const row = results.at(-2)?.results[0];
   const admission = row && "runId" in row ? row : undefined;
   const state = results.at(-1)?.results[0];
   if (!admission) {
-    if (state && "projectCurrent" in state && state.projectCurrent === 0)
-      throw new ProjectChanged("Project changed before admission");
+    if (state && "configCurrent" in state && state.configCurrent === 0)
+      throw new ProjectChanged("Project or Routine changed before admission");
     throw new Error("Trigger delivery does not match its original owner");
   }
-  return admission;
+  const { eventId, ...result } = admission;
+  return input.routine && eventId !== triggerId
+    ? { ...result, replayed: true }
+    : result;
 }

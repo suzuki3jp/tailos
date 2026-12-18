@@ -17,19 +17,16 @@ import {
   agentModels,
 } from "@tailos/core/models";
 import {
+  deleteRoutine,
   RoutineRequestError,
   routinesQueryOptions,
   routinesKey,
+  saveRoutine,
   scheduleLabel,
   type Routine,
-} from "@/entities/routine";
-import {
-  routineHistoryKey,
-  routineHistoryQueryOptions,
-  saveRoutine,
-  deleteRoutine,
   type RoutineSettings,
-} from "../api/routines";
+} from "@/entities/routine";
+import { routineHistoryKey, routineHistoryQueryOptions } from "../api/routines";
 import { ScheduleFields } from "./schedule-fields";
 
 const defaultCatalogChoice = "default";

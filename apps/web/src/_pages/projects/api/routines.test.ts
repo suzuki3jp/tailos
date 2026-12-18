@@ -1,16 +1,14 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
 import {
+  deleteRoutine,
   routinesQueryOptions,
   RoutineRequestError,
-  type Routine,
-} from "@/entities/routine";
-import {
-  routineHistoryQueryOptions,
   saveRoutine,
-  deleteRoutine,
+  type Routine,
   type RoutineSettings,
-} from "./routines";
+} from "@/entities/routine";
+import { routineHistoryQueryOptions } from "./routines";
 afterEach(() => vi.unstubAllGlobals());
 const projectId = "00000000-0000-4000-8000-000000000001";
 const settings: RoutineSettings = {

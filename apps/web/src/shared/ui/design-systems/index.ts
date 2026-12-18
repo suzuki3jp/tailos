@@ -21,6 +21,7 @@ export {
   InputGroupTextarea,
 } from "./input-group";
 export { Label } from "./label";
+export { Modal } from "./modal";
 export { Select, type SelectGroup, type SelectOption } from "./select";
 export { Switch } from "./switch";
 export {

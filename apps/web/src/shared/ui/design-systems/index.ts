@@ -11,6 +11,7 @@ export {
   DropdownMenuSub,
   DropdownMenuSubContent,
 } from "./dropdown-menu";
+export { IconButton } from "./icon-button";
 export {
   InputGroup,
   InputGroupAddon,

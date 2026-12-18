@@ -41,7 +41,17 @@ const conversationComponents: Components = {
   h5: "h6",
   a: ({ children, href, title }) =>
     href ? (
-      <Link href={href} title={title}>
+      <Link
+        key={href}
+        href={href}
+        title={title}
+        ref={(link) => {
+          if (link && link.origin !== link.ownerDocument.location.origin) {
+            link.target = "_blank";
+            link.rel = "noopener";
+          }
+        }}
+      >
         {children}
       </Link>
     ) : (

@@ -5,7 +5,18 @@ import { highlightMessageCode } from "./highlight-message-code";
 import { MessageMarkdown } from "./message-markdown";
 
 vi.mock("next/link", () => ({
-  default: (props: ComponentProps<"a">) => createElement("a", props),
+  default: ({ ref, ...props }: ComponentProps<"a">) => {
+    const link = {
+      origin: new URL(props.href ?? "").origin,
+      ownerDocument: { location: { origin: "https://tailos.example" } },
+    } as HTMLAnchorElement;
+    if (typeof ref === "function") ref(link);
+    return createElement("a", {
+      ...props,
+      target: link.target,
+      rel: link.rel,
+    });
+  },
 }));
 
 test("renders headings, nested lists and soft line breaks in the conversation", () => {
@@ -40,12 +51,27 @@ test("renders message links, HTML and image descriptions without loading images"
   ].join("\n");
   const html = renderToStaticMarkup(<MessageMarkdown body={body} />);
 
-  expect(html).toContain('<a href="https://github.com">GitHub</a>');
+  expect(html).toContain(
+    '<a href="https://github.com" target="_blank" rel="noopener">GitHub</a>',
+  );
   expect(html).toContain("relative invalid");
   expect(html.match(/<a\b/g)).toHaveLength(1);
   expect(html).toContain("A diagram");
   expect(html).not.toContain("diagram.png");
   expect(html).toContain("&lt;strong&gt;Literal HTML&lt;/strong&gt;");
+});
+
+test("keeps same-origin links in the current tab", () => {
+  const html = renderToStaticMarkup(
+    <MessageMarkdown
+      body="[Session](https://tailos.example/sessions)"
+      withinSection
+    />,
+  );
+
+  expect(html).toContain(
+    '<a href="https://tailos.example/sessions">Session</a>',
+  );
 });
 
 test("renders fenced code as readable text before loading a grammar", () => {

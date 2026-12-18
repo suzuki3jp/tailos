@@ -10,7 +10,7 @@ PR #123 の Web URL は `https://pr-123.preview.tailos.app`。ブラウザーと
 2. Cloudflare に親 Worker `tailos-preview-web` と `tailos-preview-api`、Preview 用の D1 `tailos-preview` と非公開 R2 `tailos-preview-run-artifacts` を用意する。共有リソースにはテストデータを使う。Cloudflare アカウントに `workers.dev` のサブドメインを用意する。
 3. GitHub に Preview 専用 OAuth App を登録する。コールバック `https://preview.tailos.app/api/v1/auth/callback/github` で **wildcard matching** を使う場合は、GitHub の照合対象となるホストとパスが管理下にあることを確認する。各 PR は自身の Web URL の同じパスに戻る。 [GitHub の照合仕様](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#redirect-urls)
 4. GitHub Actions の Environment `preview` を作り、デプロイ元を `main` に制限する。次の変数と Secret を登録する。公開・削除用トークンには Worker の編集と、共有リソースの照合に必要な D1・R2 の読み取りを付与する。Worker 権限は可能な範囲で Preview 用の 2 つの親 Worker に限定する。セットアップ用トークンには Worker の編集、`tailos.app` ゾーンの Workers Routes Write、D1 Write を付与する。各トークンは対応するジョブでのみ使い、PR のビルドや Worker の実行環境には渡さない。現在は本番と Preview が同じ Cloudflare アカウントにあるため、アカウント全体を対象にする権限は本番リソースにも及ぶ。 [Cloudflare Workers の権限範囲](https://developers.cloudflare.com/workers/authorization/workers/)
-5. **Actions → Set up PR Preview resources → Run workflow** で `main` を選んで実行する。Web の親 Worker に `preview.tailos.app` を **Preview only** で割り当てる。API の親 Worker は `workers.dev` の Preview URLs を有効にし、通常の `workers.dev` URL を無効にする。最後に共有 D1 に `main` の migration を適用する。初回公開時に固定 URL と API のデプロイ固有 URL の両方で DNS と TLS を確認する。 [Cloudflare の Preview ドメイン設定](https://developers.cloudflare.com/workers/previews/custom-domains/)
+5. **Actions → Set up PR Preview resources → Run workflow** で `main` を選んで実行する。Web の親 Worker に `preview.tailos.app` を **Preview only** で割り当てる。API の親 Worker は `workers.dev` の Preview URLs を有効にし、通常の `workers.dev` URL を無効にする。最後に共有 D1 に `main` の migration を適用し、ログイン済みの確認者にサンプルを投入する。初回公開時に固定 URL と API のデプロイ固有 URL の両方で DNS と TLS を確認する。 [Cloudflare の Preview ドメイン設定](https://developers.cloudflare.com/workers/previews/custom-domains/)
 6. リポジトリに `preview` ラベルを用意し、リポジトリ変数 `TAILOS_PREVIEW_ENABLED=true` を登録する。設定前に開いた PR は、Preview のビルドを含む `main` を取り込んで CI を実行してから、リポジトリ所有者がラベルを付ける。
 
 | 種別 | 設定名 | 内容 |
@@ -21,7 +21,7 @@ PR #123 の Web URL は `https://pr-123.preview.tailos.app`。ブラウザーと
 | Environment 変数 | `TAILOS_PREVIEW_GITHUB_OAUTH_CLIENT_ID` | Preview 用 OAuth App の Client ID |
 | Environment 変数 | `TAILOS_PREVIEW_ACCESS_AUD` | Preview Web 専用 Access アプリケーションの AUD |
 | Environment Secret | `TAILOS_PREVIEW_CLOUDFLARE_API_TOKEN` | Preview 用 Cloudflare API トークン |
-| Environment Secret | `TAILOS_PREVIEW_SETUP_CLOUDFLARE_API_TOKEN` | Preview URL の設定と共有 D1 の migration 用 Cloudflare API トークン |
+| Environment Secret | `TAILOS_PREVIEW_SETUP_CLOUDFLARE_API_TOKEN` | Preview URL の設定と共有 D1 の migration・シード用 Cloudflare API トークン |
 | Environment Secret | `TAILOS_PREVIEW_GITHUB_OAUTH_CLIENT_SECRET` | Preview 用 OAuth App の Client Secret |
 | Environment Secret | `TAILOS_PREVIEW_AUTH_SECRET` | 32 文字以上の乱数。例として `openssl rand -base64 32` |
 
@@ -41,6 +41,13 @@ Project のリポジトリ選択を Preview で検証する場合は、Preview �
 4. 設定を取り込む変更が `main` に入ったあと、対象 PR の `preview` ラベルを外して付け直す。公開済みの Web Preview にログインし、Project のリポジトリ選択に検証用リポジトリが表示されることを確認する。
 
 両方が空なら Preview は従来どおり公開され、リポジトリ選択は未設定時のエラーを返す。片方だけ設定されている場合は公開前に設定エラーを返す。公開される Worker のうち秘密鍵が渡るのは、所有者が `preview` ラベルで承認した head の API Worker だけなので、テスト用リポジトリに限定した App を使う。App の利用を終了するときは Environment から両方の設定を削除し、公開済みのデプロイでも鍵が使えなくなるよう GitHub App 側で秘密鍵を失効させる。
+
+## 動作確認用のサンプル
+
+1. PR コメントの Web URL を開き、Access と GitHub ログインを完了する。初回ログインで共有 D1 にアカウントが登録される。まだ誰もログインしていない場合、セットアップはサンプルを作らずに完了する。
+2. **Actions → Set up PR Preview resources → Run workflow** で `main` を選ぶ。指定した UUID が `tailos-preview` を指すことを照合し、migration の成功後に登録済みの各 GitHub ユーザーを所有者としてサンプルを投入する。認証用のユーザーや Cookie は作成しない。新しい確認者が初めてログインしたら再実行する。
+3. 画面を再読み込みし、Project 一覧から **Preview project** を開く。Routine **Review a sample issue** が無効であること、Session 一覧から **Release checklist** を開くと質問と回答、成功済みの Run が確認できることを確認する。
+4. 再実行しても同じサンプルは重複せず、変更した名前や別 PR で作ったデータは残る。各 PR は同じデータを参照する。下記の CLI による migration だけではサンプルは投入されない。
 
 ## 共有 D1 のスキーマ
 

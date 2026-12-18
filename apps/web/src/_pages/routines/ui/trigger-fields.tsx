@@ -3,7 +3,12 @@
 import { IconBrandGithub, IconRepeat } from "@tabler/icons-react";
 import type { Schedule } from "@/entities/routine";
 import { Select, TextField } from "@/shared/ui/design-systems";
-import type { GithubEvent, TriggerDraft } from "../model/routine-form";
+import {
+  requireActors,
+  requireText,
+  type GithubEvent,
+  type TriggerDraft,
+} from "../model/routine-form";
 
 const kinds = [
   {
@@ -191,13 +196,14 @@ export function TriggerFields({
         )}
       </div>
       {trigger.kind === "github" && (
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap items-start gap-3">
           {trigger.event === "github.issue-label" && (
             <TextField
               label="Label"
               size="sm"
               isRequired
               maxLength={50}
+              validate={requireText("Enter a label.")}
               placeholder="tailos:run"
               className="w-48.5"
               value={trigger.label}
@@ -208,6 +214,7 @@ export function TriggerFields({
             label="Allowed actors"
             size="sm"
             isRequired
+            validate={requireActors}
             placeholder="Comma-separated values"
             className="w-48.5"
             value={trigger.allowedActors}

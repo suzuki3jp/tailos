@@ -74,6 +74,20 @@ export function parseActors(value: string) {
   return value.split(/[,\s]+/).filter(Boolean);
 }
 
+/**
+ * Checks for a field the API trims: blank or spaces only is refused there,
+ * so the form names the field instead of failing as a whole.
+ */
+export const requireText = (message: string) => (value: string) =>
+  value.trim() === "" ? message : null;
+
+/** GitHub Triggers need at least one login; commas and spaces alone are none. */
+export function requireActors(value: string) {
+  return parseActors(value).length === 0
+    ? "Enter at least one GitHub login."
+    : null;
+}
+
 function trigger(draft: TriggerDraft): Trigger {
   if (draft.kind === "schedule")
     return { version: 1, type: "schedule", schedule: draft.schedule };

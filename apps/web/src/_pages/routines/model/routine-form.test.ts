@@ -3,6 +3,8 @@ import type { Routine } from "@/entities/routine";
 import {
   isRoutineChanged,
   parseActors,
+  requireActors,
+  requireText,
   routineDraft,
   routineSettings,
 } from "./routine-form";
@@ -109,4 +111,12 @@ test("keeps the saved schedule and gives each GitHub event its own shape", () =>
 test("notices a change of model or effort", () => {
   const draft = routineDraft(routine);
   expect(isRoutineChanged(routine, { ...draft, effort: undefined })).toBe(true);
+});
+
+test("refuses blank names and labels and allowed actors without a login", () => {
+  const name = requireText("Enter a name.");
+  expect(name("  ")).toBe("Enter a name.");
+  expect(name(" Build ")).toBeNull();
+  expect(requireActors(" , ")).toBe("Enter at least one GitHub login.");
+  expect(requireActors("alice, ")).toBeNull();
 });

@@ -8,6 +8,7 @@ import { cn } from "@/shared/lib/cn";
 import { Button, Modal, TextArea, TextField } from "@/shared/ui/design-systems";
 import {
   isRoutineChanged,
+  requireText,
   routineDraft,
   routineSettings,
   type RoutineDraft,
@@ -55,6 +56,7 @@ function EditRoutineForm({
         className="gap-1.5"
         isRequired
         maxLength={100}
+        validate={requireText("Enter a name.")}
         value={draft.name}
         onChange={(name) => setDraft({ ...draft, name })}
       />

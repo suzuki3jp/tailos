@@ -32,6 +32,7 @@ export function SessionList() {
         <div className="divide-y divide-border rounded-sm">
           {sessions.map((session) => (
             <SessionRow
+              showUnread
               key={session.id}
               session={session}
               now={query.dataUpdatedAt}

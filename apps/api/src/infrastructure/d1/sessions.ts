@@ -57,7 +57,7 @@ export function d1Sessions(database: D1Database) {
       // Only acknowledge the version rendered by the browser.
       await db
         .update(sessions)
-        .set({ lastSeenAt: Date.now() })
+        .set({ lastSeenAt: updatedAt })
         .where(
           and(
             eq(sessions.id, id),

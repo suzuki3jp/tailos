@@ -338,15 +338,20 @@ test("only the owner can mark the displayed session version as seen", async (t) 
   expect((await seen("mine", -1)).status).toBe(400);
   expect((await seen("mine", 10)).status).toBe(204);
   expect(await item()).toMatchObject({ unread: false, updatedAt: 10 });
+  expect(
+    await db
+      .prepare("SELECT last_seen_at FROM sessions WHERE id='mine'")
+      .first("last_seen_at"),
+  ).toBe(10);
   await seen("other", 10);
   expect(
     await db
       .prepare("SELECT last_seen_at FROM sessions WHERE id='other'")
       .first("last_seen_at"),
   ).toBeNull();
-  await db
-    .prepare("UPDATE sessions SET updated_at=last_seen_at+1 WHERE id='mine'")
-    .run();
+  await db.prepare("UPDATE sessions SET updated_at=11 WHERE id='mine'").run();
+  // A completion timestamp computed before the acknowledgement can be persisted later.
+  expect(await item()).toMatchObject({ unread: true, updatedAt: 11 });
   await seen("mine", 10);
   expect(await item()).toMatchObject({ unread: true });
 });

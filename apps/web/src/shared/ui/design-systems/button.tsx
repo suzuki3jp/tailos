@@ -16,8 +16,7 @@ const buttonVariants = cva(
         default: "bg-control-accent text-foreground",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+        secondary: "bg-secondary text-secondary-foreground",
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         destructive:
@@ -41,17 +40,17 @@ const buttonVariants = cva(
     },
     compoundVariants: [
       {
-        variant: ["default", "destructive"],
+        variant: ["default", "secondary", "destructive"],
         className:
           "not-disabled:data-hovered:opacity-90 not-disabled:data-pressed:opacity-90 disabled:opacity-60",
       },
       {
-        variant: ["default", "destructive"],
+        variant: ["default", "secondary", "destructive"],
         size: "default",
         className: "rounded-sm border-0 px-3 py-1.5 text-caption font-normal",
       },
       {
-        variant: ["outline", "secondary", "ghost", "link"],
+        variant: ["outline", "ghost", "link"],
         className:
           "active:not-aria-[haspopup]:translate-y-px disabled:opacity-50",
       },

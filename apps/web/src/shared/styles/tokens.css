@@ -11,7 +11,8 @@
   --popover-foreground: var(--foreground);
   --primary: #855333;
   --primary-foreground: #fffcf5;
-  --secondary: color-mix(in srgb, #ded4c3 35%, #fffcf5);
+  /* light-border-disabled in Figma: the secondary Button. */
+  --secondary: #ebdcc2;
   --secondary-foreground: var(--foreground);
   --muted: color-mix(in srgb, #ded4c3 25%, #fffcf5);
   --muted-foreground: #63584a;

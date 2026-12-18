@@ -20,6 +20,7 @@ type FieldProps = Omit<
   "className" | "style" | "children" | "render"
 > & {
   className?: string;
+  labelClassName?: string;
   placeholder?: string;
 } & (
     | { label: string; "aria-label"?: never }
@@ -28,6 +29,8 @@ type FieldProps = Omit<
 
 export type TextFieldProps = FieldProps &
   Pick<InputHTMLAttributes<HTMLInputElement>, "min" | "max" | "step"> & {
+    /** `sm` is 28px high with a small, muted label right above it. */
+    size?: "default" | "sm";
     inputClassName?: string;
   };
 
@@ -38,16 +41,35 @@ export type TextAreaProps = FieldProps & {
 
 function FieldFrame({
   label,
+  labelClassName,
   className,
   children,
+  compact,
   ...props
-}: Omit<FieldProps, "placeholder"> & { children: ReactNode }) {
+}: Omit<FieldProps, "placeholder"> & {
+  children: ReactNode;
+  compact?: boolean;
+}) {
   return (
     <AriaTextField
       {...props}
-      className={cn("flex min-w-0 flex-col gap-2", className)}
+      className={cn(
+        "flex min-w-0 flex-col",
+        compact ? "gap-0" : "gap-2",
+        className,
+      )}
     >
-      {label && <Label className="space-y-0">{label}</Label>}
+      {label && (
+        <Label
+          className={cn(
+            "space-y-0",
+            compact && "text-caption text-muted-foreground",
+            labelClassName,
+          )}
+        >
+          {label}
+        </Label>
+      )}
       {children}
       <FieldError className="text-sm text-danger" />
     </AriaTextField>
@@ -59,11 +81,12 @@ export function TextField({
   min,
   max,
   step,
+  size = "default",
   inputClassName,
   ...props
 }: TextFieldProps) {
   return (
-    <FieldFrame {...props}>
+    <FieldFrame {...props} compact={size === "sm"}>
       <AriaInput
         data-slot="text-field"
         placeholder={placeholder}
@@ -72,7 +95,9 @@ export function TextField({
         step={step}
         className={cn(
           fieldControlClassName,
-          "h-8 px-3 py-1.5 text-body",
+          size === "sm"
+            ? "h-7 px-3 py-1.5 text-caption"
+            : "h-8 px-3 py-1.5 text-body",
           inputClassName,
         )}
       />

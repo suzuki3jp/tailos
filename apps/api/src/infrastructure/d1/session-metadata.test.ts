@@ -264,3 +264,26 @@ test("migration backfills only persisted evidence and leaves unknown origins uns
       .first(),
   ).toEqual({ title: "新しい会話", trigger_metadata: null, updated_at: 1 });
 });
+
+test("migration marks only existing sessions seen through their own last update", async (t) => {
+  const { DB } = await createTestBindings(t, {
+    async beforeMigration(db, file) {
+      if (file !== "0017_session_seen.sql") return;
+      await db
+        .prepare(`INSERT INTO sessions (id, owner_id, created_at, updated_at)
+        VALUES ('a', 'one', 1, 10), ('b', 'two', 2, 20)`)
+        .run();
+    },
+  });
+  await DB.prepare(
+    "INSERT INTO sessions (id, owner_id, created_at) VALUES ('c', 'one', 30)",
+  ).run();
+  const { results } = await DB.prepare(
+    "SELECT id, updated_at, last_seen_at FROM sessions ORDER BY id",
+  ).all();
+  expect(results).toEqual([
+    { id: "a", updated_at: 10, last_seen_at: 10 },
+    { id: "b", updated_at: 20, last_seen_at: 20 },
+    { id: "c", updated_at: 30, last_seen_at: null },
+  ]);
+});

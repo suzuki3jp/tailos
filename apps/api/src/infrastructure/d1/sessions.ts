@@ -53,6 +53,19 @@ function readJobContext(json: string | null) {
 export function d1Sessions(database: D1Database) {
   const db = drizzle(database);
   return {
+    async markSeen(id: string, ownerId: string, updatedAt: number) {
+      // Only acknowledge the version rendered by the browser.
+      await db
+        .update(sessions)
+        .set({ lastSeenAt: updatedAt })
+        .where(
+          and(
+            eq(sessions.id, id),
+            eq(sessions.ownerId, ownerId),
+            eq(sessions.updatedAt, updatedAt),
+          ),
+        );
+    },
     async list(
       ...[ownerId, limit, before, projectId, routineId]: Parameters<
         SessionListStore["list"]
@@ -66,6 +79,7 @@ export function d1Sessions(database: D1Database) {
           projectId: sessions.projectId,
           createdAt: sessions.createdAt,
           updatedAt: sessions.updatedAt,
+          lastSeenAt: sessions.lastSeenAt,
           runId: runs.id,
           runStatus: runs.status,
           errorCode: runs.errorCode,
@@ -128,6 +142,7 @@ export function d1Sessions(database: D1Database) {
         project: row.projectId ? { id: row.projectId } : null,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
+        unread: row.lastSeenAt === null || row.updatedAt > row.lastSeenAt,
         latestRun:
           row.runId && row.runStatus
             ? { id: row.runId, status: row.runStatus, errorCode: row.errorCode }

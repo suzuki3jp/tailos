@@ -8,6 +8,7 @@ import { RequestState } from "@/widgets/request-state";
 import { sessionQueryOptions } from "../api/queries";
 import { runResult } from "../model/run-result";
 import { runEngine } from "../model/agent-engine";
+import { useMarkSeen } from "../api/use-mark-seen";
 import { useSessionTimeline } from "../api/use-session-timeline";
 import { ActivityItem } from "./activity-item";
 import { MessageJobContext } from "./message-job-context";
@@ -31,6 +32,7 @@ export function SessionDetail({ id }: { id: string }) {
   const session = useQuery(sessionQueryOptions(id));
   const timeline = useSessionTimeline(undefined, id);
   const detail = session.data;
+  useMarkSeen(detail && "session" in detail ? detail.session : undefined);
   function renderSession() {
     if (session.isPending)
       return (

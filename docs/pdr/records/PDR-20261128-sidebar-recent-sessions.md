@@ -2,7 +2,7 @@
 schema: 1
 id: PDR-20261128-sidebar-recent-sessions
 key: web.sidebar.recent-sessions
-status: accepted
+status: superseded
 date: "2026-11-28"
 decided_by: suzuki3jp
 areas: [web, sessions]

@@ -69,12 +69,9 @@ export function SidebarRecentSessions({
 function SidebarSessionItem({
   session,
   active,
-  unread = false,
 }: {
   session: AccountSession;
   active: boolean;
-  /** No read state exists yet, so callers leave this unset. */
-  unread?: boolean;
 }) {
   return (
     <li className="px-3">
@@ -87,7 +84,7 @@ function SidebarSessionItem({
         <span className="min-w-0 flex-1 truncate">{session.title}</span>
         {/* Reserve the mark's place so titles truncate at the same width. */}
         <span className="-my-px flex size-4.25 shrink-0 items-center justify-center">
-          {unread && <UnreadMark />}
+          {session.unread && <UnreadMark />}
         </span>
       </Link>
     </li>

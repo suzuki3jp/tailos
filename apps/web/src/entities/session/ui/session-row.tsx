@@ -22,12 +22,11 @@ const statusIcons = {
 export function SessionRow({
   session,
   now,
-  unread = false,
+  showUnread = false,
 }: {
   session: AccountSession;
   now: number;
-  /** No read state exists yet, so callers leave this unset. */
-  unread?: boolean;
+  showUnread?: boolean;
 }) {
   const status = session.latestRun?.status;
   const failed = status === "failed";
@@ -45,7 +44,9 @@ export function SessionRow({
             size={20}
             className="text-foreground-strong"
           />
-          {unread && <UnreadMark className="absolute top-0 left-4" />}
+          {showUnread && session.unread && (
+            <UnreadMark className="absolute top-0 left-4" />
+          )}
         </span>
         <span className="min-w-0 truncate text-body">{session.title}</span>
       </Link>

@@ -120,6 +120,13 @@
       "when": 1795890452863,
       "tag": "0016_planning_prompt",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797621450125,
+      "tag": "0017_session_seen",
+      "breakpoints": true
     }
   ]
 }

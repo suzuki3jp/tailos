@@ -19,6 +19,7 @@ test("renders only the first five sessions and retains the full response in cach
     id: `s${index + 1}`,
     title: `Session ${index + 1}`,
     updatedAt: 1_700_000_000_000 - index,
+    unread: index === 0,
     trigger: null,
     latestRun: null,
   }));
@@ -39,6 +40,7 @@ test("renders only the first five sessions and retains the full response in cach
     expect(html.match(/href="\/sessions\/s\d+"/g)).toEqual(
       items.slice(0, 5).map(({ id }) => `href="/sessions/${id}"`),
     );
+    expect(html.match(/Unread/g)).toHaveLength(1);
     expect(html).not.toContain("Load more sessions");
     expect(client.getQueryData(options.queryKey)).toMatchObject({
       pages: [page],

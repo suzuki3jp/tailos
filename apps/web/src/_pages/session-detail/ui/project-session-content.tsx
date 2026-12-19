@@ -12,6 +12,7 @@ import { RequestState } from "@/widgets/request-state";
 import { projectSessionQueryOptions } from "../api/queries";
 import { sendMessage, SendMessageError } from "../api/send-message";
 import { SessionConversation } from "./session-conversation";
+import { useMarkSeen } from "../api/use-mark-seen";
 import { useSessionTimeline } from "../api/use-session-timeline";
 import { sessionEngine } from "../model/agent-engine";
 
@@ -137,6 +138,7 @@ export function SessionProjectName({ projectId, sessionId }: Props) {
 export function ProjectSessionContent({ projectId, sessionId }: Props) {
   const session = useQuery(projectSessionQueryOptions(projectId, sessionId));
   const timeline = useSessionTimeline(projectId, sessionId);
+  useMarkSeen(session.data?.detail.session);
   const scroll = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const [newActivity, setNewActivity] = useState(false);

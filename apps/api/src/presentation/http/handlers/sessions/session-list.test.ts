@@ -304,3 +304,54 @@ test("lists only the Sessions a Routine keeps for the owner", async (t) => {
   expect(page.items.map((item) => item.id)).toEqual(["newer", "older"]);
   expect(page.nextCursor).toBeNull();
 });
+
+test("only the owner can mark the displayed session version as seen", async (t) => {
+  const db = await createTestDb(t);
+  const env = testLoginBindings(db);
+  const owner = await createTestOperator(env);
+  await db
+    .prepare(
+      "INSERT INTO sessions (id, owner_id, created_at) VALUES ('mine', ?, 10), ('other', 'someone', 10)",
+    )
+    .bind(owner.id)
+    .run();
+  const url = env.TAILOS_PUBLIC_ORIGIN + "/v1/sessions";
+  const headers = {
+    Cookie: owner.cookie,
+    Origin: env.TAILOS_WEB_ORIGIN,
+    "Content-Type": "application/json",
+  };
+  const seen = (id: string, updatedAt: number) =>
+    app.request(
+      url + "/" + id + "/seen",
+      { method: "POST", headers, body: JSON.stringify({ updatedAt }) },
+      env,
+    );
+  async function item() {
+    return v.parse(
+      pageSchema,
+      await (await app.request(url, { headers }, env)).json(),
+    ).items[0];
+  }
+  await app.request(url + "/mine", { headers }, env);
+  expect(await item()).toMatchObject({ unread: true, updatedAt: 10 });
+  expect((await seen("mine", -1)).status).toBe(400);
+  expect((await seen("mine", 10)).status).toBe(204);
+  expect(await item()).toMatchObject({ unread: false, updatedAt: 10 });
+  expect(
+    await db
+      .prepare("SELECT last_seen_at FROM sessions WHERE id='mine'")
+      .first("last_seen_at"),
+  ).toBe(10);
+  await seen("other", 10);
+  expect(
+    await db
+      .prepare("SELECT last_seen_at FROM sessions WHERE id='other'")
+      .first("last_seen_at"),
+  ).toBeNull();
+  await db.prepare("UPDATE sessions SET updated_at=11 WHERE id='mine'").run();
+  // A completion timestamp computed before the acknowledgement can be persisted later.
+  expect(await item()).toMatchObject({ unread: true, updatedAt: 11 });
+  await seen("mine", 10);
+  expect(await item()).toMatchObject({ unread: true });
+});

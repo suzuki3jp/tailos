@@ -4,9 +4,9 @@ import { useId, useState, type ReactNode } from "react";
 import { IconSend } from "@tabler/icons-react";
 import type { AgentEngine } from "@tailos/core/models";
 import {
+  IconButton,
   InputGroup,
   InputGroupAddon,
-  InputGroupButton,
   InputGroupTextarea,
 } from "@/shared/ui/design-systems";
 import { ModelEffortSelect } from "./model-effort-select";
@@ -106,14 +106,14 @@ export function LoopComposer({
               disabled={pending}
               engine={engine}
             />
-            <InputGroupButton
+            <IconButton
               type="submit"
               isDisabled={!canSend}
               aria-label={home ? "Start loop" : "Send message"}
-              className="h-5.5 w-9 rounded-md px-2 py-0 text-muted-foreground"
+              size="sm"
             >
-              <IconSend aria-hidden="true" className="size-5 shrink-0" />
-            </InputGroupButton>
+              <IconSend aria-hidden="true" />
+            </IconButton>
           </div>
         </InputGroupAddon>
       </InputGroup>

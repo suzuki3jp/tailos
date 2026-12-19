@@ -13,14 +13,13 @@ function classes(props: Partial<Parameters<typeof IconButton>[0]>) {
   return value.replaceAll("&amp;", "&").replaceAll("&#x27;", "'").split(" ");
 }
 
-test("is 24px, 28px or 32px, with a 16px icon only when small", () => {
-  const icon = (size: 4 | 5) => `[&_svg:not([class*='size-'])]:size-${size}`;
+test("uses a 20px icon for 24px, 28px and 32px buttons", () => {
+  const icon = "[&_svg:not([class*='size-'])]:size-5";
   expect(classes({ size: "sm" })).toEqual(
-    expect.arrayContaining(["size-6", icon(4)]),
+    expect.arrayContaining(["size-6", icon]),
   );
-  expect(classes({ size: "sm" })).not.toContain(icon(5));
-  expect(classes({})).toEqual(expect.arrayContaining(["size-7", icon(5)]));
+  expect(classes({})).toEqual(expect.arrayContaining(["size-7", icon]));
   expect(classes({ size: "lg" })).toEqual(
-    expect.arrayContaining(["size-8", icon(5)]),
+    expect.arrayContaining(["size-8", icon]),
   );
 });

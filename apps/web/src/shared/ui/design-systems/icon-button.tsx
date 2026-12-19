@@ -13,8 +13,8 @@ const iconButtonVariants = cva(
   {
     variants: {
       size: {
-        /** 24px, S in Figma, with a 16px icon. */
-        sm: "size-6 [&_svg:not([class*='size-'])]:size-4",
+        /** 24px, S in Figma. */
+        sm: "size-6",
         /** 28px, M in Figma. */
         md: "size-7",
         /** 32px, L in Figma. */
@@ -26,7 +26,7 @@ const iconButtonVariants = cva(
 );
 
 /**
- * A square button showing only an icon: 24px (`sm`), 28px (`md`) or 32px
+ * A square button with a 20px default icon: 24px (`sm`), 28px (`md`) or 32px
  * (`lg`). Home / Design Systems / IconButton in Figma. With no visible text,
  * it needs an `aria-label`.
  */

@@ -70,6 +70,27 @@ export function routineDraft(routine: Routine): RoutineDraft {
   };
 }
 
+/**
+ * A new Routine: nothing filled in, and what is chosen from a list at its
+ * first choice.
+ */
+export function emptyRoutineDraft(): RoutineDraft {
+  return {
+    name: "",
+    prompt: "",
+    engine: "codex",
+    triggers: [
+      {
+        kind: "github",
+        event: "github.issue-label",
+        label: "",
+        allowedActors: "",
+        schedule: defaultSchedule(),
+      },
+    ],
+  };
+}
+
 export function parseActors(value: string) {
   return value.split(/[,\s]+/).filter(Boolean);
 }
@@ -102,18 +123,19 @@ function trigger(draft: TriggerDraft): Trigger {
 }
 
 /**
- * The settings to save: the draft over what `routine` keeps, such as whether
- * it is enabled. Only the first Trigger is saved until a Routine takes more.
+ * The settings to save: the draft with what the form does not edit, whether
+ * the Routine is enabled. Only the first Trigger is saved until a Routine
+ * takes more.
  */
 export function routineSettings(
-  routine: Routine,
+  { enabled }: Pick<Routine, "enabled">,
   draft: RoutineDraft,
 ): RoutineSettings {
   const [first] = draft.triggers;
   if (!first) throw new Error("A Routine needs a Trigger.");
   return {
     name: draft.name.trim(),
-    enabled: routine.enabled,
+    enabled,
     prompt: draft.prompt,
     engine: draft.engine,
     ...(draft.model !== undefined && { model: draft.model }),
@@ -122,6 +144,11 @@ export function routineSettings(
     allowedActors:
       first.kind === "schedule" ? [] : parseActors(first.allowedActors),
   };
+}
+
+/** Whether anything in `draft` differs from the form as it opened. */
+export function isDraftChanged(initial: RoutineDraft, draft: RoutineDraft) {
+  return JSON.stringify(sorted(initial)) !== JSON.stringify(sorted(draft));
 }
 
 /** Whether saving `draft` would change `routine`. */

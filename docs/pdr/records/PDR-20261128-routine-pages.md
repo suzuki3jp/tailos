@@ -37,7 +37,7 @@ Recent sessions の件数はサイドバーの Recent Sessions と同じ 10 件�
 
 ## 範囲と例外
 
-Routine がない場合は Settings（`/projects`）で追加できることを案内する。
+Routine がない場合は、ないことを表示する。追加は一覧ページの New から行う（[作成の判断](PDR-20261225-routine-new-modal.md)）。
 
 Routine の起動は GitHub の Issue のラベルとコメントが対象。Routine は起動条件を一つ持つため、Triggers には一件だけ表示する。Session の未読表示は既読状態がないため出さない。
 

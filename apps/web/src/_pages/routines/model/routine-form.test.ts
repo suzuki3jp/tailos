@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import type { Routine } from "@/entities/routine";
 import {
+  emptyRoutineDraft,
+  isDraftChanged,
   isRoutineChanged,
   parseActors,
   requireActors,
@@ -119,4 +121,29 @@ test("refuses blank names and labels and allowed actors without a login", () => 
   expect(name(" Build ")).toBeNull();
   expect(requireActors(" , ")).toBe("Enter at least one GitHub login.");
   expect(requireActors("alice, ")).toBeNull();
+});
+
+test("a new Routine starts blank, and is saved enabled with what was entered", () => {
+  const blank = emptyRoutineDraft();
+  const [first] = blank.triggers;
+  if (!first) throw new Error("no trigger");
+  expect(blank).toMatchObject({ name: "", prompt: "" });
+  expect(first).toMatchObject({ label: "", allowedActors: "" });
+  expect(isDraftChanged(blank, emptyRoutineDraft())).toBe(false);
+
+  const entered = {
+    ...blank,
+    name: "Build",
+    prompt: "Implement the issue",
+    triggers: [{ ...first, label: "build", allowedActors: "alice" }],
+  };
+  expect(isDraftChanged(blank, entered)).toBe(true);
+  expect(routineSettings({ enabled: true }, entered)).toEqual({
+    name: "Build",
+    enabled: true,
+    prompt: "Implement the issue",
+    engine: "codex",
+    trigger: { version: 1, type: "github.issue-label", label: "build" },
+    allowedActors: ["alice"],
+  });
 });

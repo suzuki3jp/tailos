@@ -1,7 +1,7 @@
-import { HomeComposer } from "./home-composer";
 import { RecentSessions } from "./recent-sessions";
 import { ProjectStatus } from "./project-status";
 import { ProjectPageShell, PageContent } from "@/widgets/page-shell";
+import { StartSessionComposer } from "@/widgets/start-session";
 import { HomeGreeting } from "./home-greeting";
 
 export function HomePage() {
@@ -17,7 +17,7 @@ export function HomePage() {
             <HomeGreeting />!
           </h1>
           <ProjectStatus />
-          <HomeComposer />
+          <StartSessionComposer />
         </section>
         <RecentSessions />
       </PageContent>

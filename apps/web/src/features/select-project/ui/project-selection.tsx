@@ -11,21 +11,57 @@ const ProjectContext = createContext<{
   retry: () => void;
 } | null>(null);
 
+type ControlledProps = {
+  children: ReactNode;
+  selectedId: string | null;
+  onSelectedIdChange: (id: string | null) => void;
+};
+
+/** Keeps the selection while the page is open, starting at the first Project. */
 export function ProjectSelectionProvider({
   children,
 }: {
   children: ReactNode;
 }) {
-  const query = useQuery(projectsQueryOptions());
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  return (
+    <SelectionProvider
+      selectedId={selectedId}
+      onSelectedIdChange={setSelectedId}
+      replaceMissing
+    >
+      {children}
+    </SelectionProvider>
+  );
+}
+
+/**
+ * Takes the selection from its owner, such as the URL. Without an ID the first
+ * Project is selected. An ID outside the list selects nothing, so that a
+ * message never goes to a Project other than the one asked for.
+ */
+export function ControlledProjectSelectionProvider(props: ControlledProps) {
+  return <SelectionProvider {...props} />;
+}
+
+function SelectionProvider({
+  children,
+  selectedId,
+  onSelectedIdChange,
+  replaceMissing = false,
+}: ControlledProps & {
+  /** Selects the first Project when the selected one leaves the list. */
+  replaceMissing?: boolean;
+}) {
+  const query = useQuery(projectsQueryOptions());
   const projects = query.isError ? [] : (query.data ?? []);
+  const selected =
+    projects.find((project) => project.id === selectedId) ??
+    (selectedId === null || replaceMissing ? projects[0] : undefined);
   const selection = {
     projects,
-    value:
-      projects.find((project) => project.id === selectedId)?.id ??
-      projects[0]?.id ??
-      null,
-    onValueChange: setSelectedId,
+    value: selected?.id ?? null,
+    onValueChange: onSelectedIdChange,
     disabled: query.isError || projects.length === 0,
   };
   return (

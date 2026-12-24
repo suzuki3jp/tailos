@@ -34,7 +34,7 @@ export function ProjectSelect({
       size={compact ? "xs" : "default"}
       variant={compact ? "ghost" : "outline"}
       className={compact ? "w-35" : "flex-1"}
-      placeholder="No projects"
+      placeholder={projects.length === 0 ? "No projects" : "Select a project"}
       placement="bottom start"
       popoverClassName="min-w-64 max-w-[calc(100vw-2rem)]"
       optionsLang="en"

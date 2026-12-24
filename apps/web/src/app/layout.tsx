@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { headers } from "next/headers";
 import { Providers } from "@/app/providers";
+import { SearchParamsProvider } from "@/app/search-params-provider";
 import "@/app/styles.css";
 
 export const metadata = {
@@ -34,7 +35,9 @@ export default async function RootLayout({
     <html lang="ja">
       <head>{nonce && <meta property="csp-nonce" nonce={nonce} />}</head>
       <body>
-        <Providers>{children}</Providers>
+        <SearchParamsProvider>
+          <Providers>{children}</Providers>
+        </SearchParamsProvider>
       </body>
     </html>
   );

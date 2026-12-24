@@ -9,6 +9,7 @@ keywords: [ホーム, 入力欄, Composer, メッセージ, 送信, Session 作�
 paths:
   - apps/web/src/features/compose-loop/**
   - apps/web/src/_pages/home/**
+  - apps/web/src/widgets/start-session/**
   - apps/api/src/application/sessions/start-session.ts
   - apps/api/src/presentation/http/handlers/sessions/**
   - apps/api/src/infrastructure/d1/trigger-admission.ts

@@ -161,16 +161,21 @@ export function PageShell({
 export function ProjectPageShell(props: Omit<Props, "projectControl">) {
   return (
     <ProjectSelectionProvider>
-      <PageShell
-        {...props}
-        projectControl={<CurrentProjectSelect />}
-        routinesLink={
-          <SelectedProjectRoutinesLink
-            active={props.activePage === "routines"}
-          />
-        }
-      />
+      <SelectedProjectPageShell {...props} />
     </ProjectSelectionProvider>
+  );
+}
+
+/** `ProjectPageShell` for a page that provides the Project selection itself. */
+export function SelectedProjectPageShell(props: Omit<Props, "projectControl">) {
+  return (
+    <PageShell
+      {...props}
+      projectControl={<CurrentProjectSelect />}
+      routinesLink={
+        <SelectedProjectRoutinesLink active={props.activePage === "routines"} />
+      }
+    />
   );
 }
 

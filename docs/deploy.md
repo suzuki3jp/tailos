@@ -6,7 +6,7 @@ PR ごとの確認環境は [Workers Previews の設定と運用](pr-previews.md
 
 API ジョブは Wrangler 設定の名前で既存の D1 と R2 を探し、D1 マイグレーション、API Worker と Runner イメージのデプロイ、`api.tailos.app/health` の確認を行う。
 
-Runner イメージは API Worker と同じリリースに含める。`scheduling_policy: durable_object` で、Session の Durable Object が、実行中の Worker バージョンに紐づく `images.runner` を起動に使う。復元時はスナップショットのイメージと照合し、利用できないときは R2 の作業状態から復元する。ロールバックに必要なイメージを保持する。[Session の継続](pdr/records/PDR-20261128-session-continuity-branches.md)
+Runner イメージは API Worker と同じリリースに含める。`scheduling_policy: durable_object` で、Session の Durable Object が、実行中の Worker バージョンに紐づく `images.runner` を起動に使う。復元時はスナップショットのイメージと照合し、利用できないときは R2 の作業状態から復元する。ロールバックに必要なイメージを保持する。[Session の継続](pdr/records/PDR-20261224-session-continuity-idle.md)
 
 旧 Meguri 環境から移行する場合は、[切り替え手順](cutover.md)に従う。
 

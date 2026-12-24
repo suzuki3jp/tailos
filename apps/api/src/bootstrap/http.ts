@@ -10,10 +10,8 @@ import {
 import {
   admitIssueMessage,
   admitSessionMessage,
-  latestCommentSession,
   latestTurnContext,
 } from "@/infrastructure/d1/session-inbox.ts";
-import { queueIssueGuidance } from "@/infrastructure/d1/issue-guidance.ts";
 import { deliverIssueNotifications } from "@/bootstrap/issue-notifications.ts";
 import { validSignature } from "@/infrastructure/github/webhook-signature.ts";
 import { createOperatorAuth } from "@/presentation/http/middlewares/operator.ts";
@@ -117,9 +115,6 @@ const githubWebhook = createGithubWebhook(
   (env, id) => d1Routines(env.DB).candidates(id),
   (env, source, delivery, scope, diagnostics) =>
     replayIssueDelivery(env.DB, source, delivery, scope, diagnostics),
-  async (env, scope) =>
-    (await latestCommentSession(env.DB, scope))?.routineId ?? null,
-  (env, guidance) => queueIssueGuidance(env.DB, guidance),
 );
 
 const runRoutes = createRunRoutes(

@@ -568,17 +568,16 @@ test("a Turn that pushed nothing, or whose pull requests cannot be read, is comp
 });
 
 test.for([{ oversized: false }, { oversized: true }])(
-  "gives a plan Turn the Routine's prompt, the comment and an issue reference, and fails a comment too long for a job (%j)",
+  "gives a comment Turn the Routine's prompt, the comment and an issue reference, and fails a comment too long for a job (%j)",
   async ({ oversized }, t) => {
     const { admitIssueMessage } =
       await import("@/infrastructure/d1/session-inbox.ts");
     const { d1Routines } = await import("@/infrastructure/d1/routines.ts");
-    const { planningPrompt } =
-      await import("@/application/routines/routines.ts");
+    const prompt = "Answer the comment.";
     const DB = await createTestDb(t);
-    const requestBody =
-      "@tailos plan\n" +
-      (oversized ? "指".repeat(32_000) : "Details ".repeat(650));
+    const requestBody = oversized
+      ? "指".repeat(32_000)
+      : "Details ".repeat(650);
     const { d1Projects } = await import("@/infrastructure/d1/projects.ts");
     const configured = await d1Projects(DB).create(
       {
@@ -591,18 +590,18 @@ test.for([{ oversized: false }, { oversized: true }])(
       "owner",
     );
     const routine = (await d1Routines(DB).save("owner", configured.project.id, {
-      name: "Planning",
+      name: "Comments",
       enabled: true,
-      trigger: { version: 1, type: "github.issue-comment", command: "plan" },
+      trigger: { version: 1, type: "github.issue-comment" },
       allowedActors: ["allowed"],
       engine: "codex",
-      prompt: planningPrompt,
+      prompt,
     }))!;
     const contentHash = "c".repeat(64);
     const receipt = await admitIssueMessage(DB, {
       source: "github.issue-comment",
       idempotencyKey: "comment-100",
-      deliveryId: "plan",
+      deliveryId: "comment",
       ownerId: "owner",
       projectId: configured.project.id,
       projectRevision: 1,
@@ -610,7 +609,6 @@ test.for([{ oversized: false }, { oversized: true }])(
       routineRevision: 1,
       repositoryId: 1,
       issueNumber: 3,
-      startsSession: true,
       initialTitle: "Issue",
       triggerMetadata: "{}",
       target: "{}",
@@ -618,7 +616,7 @@ test.for([{ oversized: false }, { oversized: true }])(
       executionContext: JSON.stringify({
         version: 1,
         engine: "codex",
-        instructions: planningPrompt,
+        instructions: prompt,
         connectionId: `codex/${crypto.randomUUID()}`,
         repository: {
           repository: "owner/repo",
@@ -655,7 +653,7 @@ test.for([{ oversized: false }, { oversized: true }])(
         });
       jobs.push(String(init.body));
       const job = JSON.parse(String(init.body));
-      // Planning runs with the same permissions as any other Turn.
+      // It runs with the same permissions as any other Turn.
       expect(job).not.toHaveProperty("mode");
       expect(job.githubContext).toEqual({
         kind: "issue",
@@ -663,9 +661,9 @@ test.for([{ oversized: false }, { oversized: true }])(
         contentHash,
       });
       // The Routine says what to do; the comment is the message.
-      expect(job.prompt).toBe(planningPrompt);
+      expect(job.prompt).toBe(prompt);
       expect(job.message).toBe(requestBody);
-      // A plan Session keeps its conversation like any other.
+      // Its Session keeps its conversation like any other.
       expect(job.continuity).toEqual({});
       expect(job.checkout.baseSha).toBe("a".repeat(40));
       // The GitHub token stays outside the container.

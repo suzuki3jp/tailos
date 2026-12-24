@@ -32,10 +32,7 @@ export function triggerSubject(trigger: GithubTrigger) {
     : "PR";
 }
 
-/** What narrows the event: the label, or the comment command. */
+/** What narrows the event: the label. */
 export function triggerCondition(trigger: Routine["trigger"]) {
-  if (trigger.type === "github.issue-label") return trigger.label;
-  if (trigger.type === "github.issue-comment")
-    return `@tailos ${trigger.command}`;
-  return undefined;
+  return trigger.type === "github.issue-label" ? trigger.label : undefined;
 }

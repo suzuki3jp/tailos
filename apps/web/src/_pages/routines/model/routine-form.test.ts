@@ -102,7 +102,6 @@ test("keeps the saved schedule and gives each GitHub event its own shape", () =>
   expect(github("github.issue-comment")).toEqual({
     version: 1,
     type: "github.issue-comment",
-    command: "plan",
   });
   expect(github("github.pr-opened")).toEqual({
     version: 1,

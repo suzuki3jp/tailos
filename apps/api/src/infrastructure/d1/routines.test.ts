@@ -1,5 +1,4 @@
 import { expect, test } from "vitest";
-import type * as v from "valibot";
 import { createTestDb, createTestBindings } from "./testing.ts";
 import { d1Projects } from "./projects.ts";
 import { d1Routines, replayIssueDelivery } from "./routines.ts";
@@ -10,11 +9,8 @@ import {
 } from "@/application/routines/dispatch-issue.ts";
 import type { IssueMessage } from "@/application/triggers/admit-trigger.ts";
 import {
-  commentTrigger,
   implementationPrompt,
   legacyImplementationPrompt,
-  legacyPlanningPrompt,
-  planningPrompt,
   type RoutineSettings,
 } from "@/application/routines/routines.ts";
 const owner = "00000000-0000-4000-8000-000000000001";
@@ -148,13 +144,15 @@ test.for([
   },
   {
     migration: "0016_",
-    oldDefault: legacyPlanningPrompt,
-    newDefault: planningPrompt,
+    oldDefault:
+      "Plan the GitHub issue identified by the structured job context, answering the new message from a permitted user. Read the issue using tailos_github_get. Do not implement or publish changes. Post your reply on the issue as a comment with gh issue comment, without mentioning anyone with @, and give the same reply in your answer.",
+    newDefault:
+      "Plan the GitHub issue identified by the structured job context, answering the new message from a permitted user. Read the issue using tailos_github_get and investigate the repository. Do not implement or publish changes. Reply with a concrete plan with assumptions, affected files, implementation steps and validation methods. Include questions if needed, then end this turn without waiting for answers; questions alone are a complete reply. Post your reply on the issue as a comment with gh issue comment, without mentioning anyone with @, and give the same reply in your answer.",
     trigger: {
       version: 1,
       type: "github.issue-comment",
       command: "plan",
-    } satisfies v.InferOutput<typeof commentTrigger>,
+    },
     updatedBy: "migration:planning-prompt",
   },
 ])(
@@ -287,8 +285,6 @@ test("label dispatch isolates matching Routines, snapshots options, replays afte
     replay: (id: string, scope: IssueReplayScope) =>
       replayIssueDelivery(db, "github.issue-label", id, scope),
     admit: (input: IssueMessage) => admitIssueMessage(db, input),
-    latestCommentSession: async () => null,
-    guide: async () => {},
   };
   const send = (deliveryId: string, actor = "builder") =>
     dispatchIssueEvent(
@@ -355,8 +351,6 @@ test("a Routine disabled while a message arrives adds neither a message nor a Tu
     replay: (id: string, scope: IssueReplayScope) =>
       replayIssueDelivery(db, "github.issue-label", id, scope),
     admit: (input: IssueMessage) => admitIssueMessage(db, input),
-    latestCommentSession: async () => null,
-    guide: async () => {},
   };
   await dispatchIssueEvent(
     {
@@ -413,8 +407,6 @@ test("partial failure can be retried without restarting accepted work and evalua
       input.routineId === b.id && fail
         ? Promise.reject(new Error("storage"))
         : admitIssueMessage(db, input),
-    latestCommentSession: async () => null,
-    guide: async () => {},
   };
   const input = {
     event: { kind: "label" as const, data: event },

@@ -130,12 +130,10 @@ test("shortening retains the first valid title and keeps the existing validation
 
 test("a Routine's message follows its prompt", () => {
   const prompt = agentPrompt(
-    { ...job, message: "@tailos plan Use option B" },
+    { ...job, message: "Use option B" },
     "tailos_github_get",
   );
-  expect(prompt.indexOf("Work")).toBeLessThan(
-    prompt.indexOf("@tailos plan Use option B"),
-  );
+  expect(prompt.indexOf("Work")).toBeLessThan(prompt.indexOf("Use option B"));
   expect(agentPrompt(job, "tailos_github_get")).not.toContain(
     "The message to answer",
   );
@@ -143,11 +141,11 @@ test("a Routine's message follows its prompt", () => {
 
 test("every repository Turn gets the same instructions, with no read-only mode", () => {
   const planning = agentPrompt(
-    { ...job, prompt: "Plan the issue.", message: "@tailos plan" },
+    { ...job, prompt: "Plan the issue.", message: "How?" },
     "tailos_github_get",
   );
   const implementing = agentPrompt(
-    { ...job, prompt: "Implement the issue.", message: "@tailos plan" },
+    { ...job, prompt: "Implement the issue.", message: "How?" },
     "tailos_github_get",
   );
   expect(planning.replace("Plan the issue.", "")).toBe(

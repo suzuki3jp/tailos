@@ -158,18 +158,20 @@ Agent のコマンドは常に外部と通信できる。依存関係のスク�
 
 ローカル Wrangler と Docker では固定応答のジョブを実行できる。実 Codex のコマンド実行は Linux の内側のサンドボックスを使う。検証した Docker 環境の標準 seccomp 設定では `pivot_root` が拒否されたため、Cloudflare 上では最初のテスト Issue にコマンド実行を伴う小さな変更を指定して確認する。 [Codex のサンドボックス](https://learn.chatgpt.com/docs/sandboxing)
 
-### Issue 調査用の計画実行
+### Issue と PR から起動した Turn
 
-計画の Turn も、ほかの Turn と同じ権限（作業ツリーと git の管理ディレクトリに書き込めるサンドボックス）で動く。計画を返し、実装や公開をしないことは plan Routine のプロンプトで求める。マイグレーション 0016 が、既定のまま変更されていない plan Routine のプロンプトを、計画の進め方を含む新しい既定の文に書き換える。Issue のタイトルと本文は受付時のハッシュと照合する。説明本文は Session のメッセージに保存する。既定ブランチの保護ルールがないリポジトリでは、計画の Turn も始まらない。[Turn の権限](pdr/records/PDR-20261129-turn-permissions.md)、[計画会話](pdr/records/PDR-20261129-planning-routine-writable.md)、[Issue の参照](pdr/records/PDR-20261129-routine-github-context-no-modes.md)
+どの Routine の Turn も同じ権限（作業ツリーと git の管理ディレクトリに書き込めるサンドボックス）で動く。計画だけを返す、実装や公開をしないといった進め方は、Routine のプロンプトで求める。Issue のタイトルと本文は受付時のハッシュと照合する。返答は Session のメッセージに保存する。既定ブランチの保護ルールがないリポジトリでは Turn が始まらない。[Turn の権限](pdr/records/PDR-20261217-turn-permissions-container.md)、[Issue の参照](pdr/records/PDR-20261129-routine-github-context-no-modes.md)
 
 保存上限を超える返答は、共通の Turn 処理が同じ会話で短縮を再要求する。上限と構造は [Runner の共有契約](../packages/core/src/runner.ts)と [Turn の実装](../apps/runner/src/agent-turns.ts)、再要求の理由は [返答の短縮](pdr/records/PDR-20261113-003.md) を参照する。
 
-### Issue 内で計画を相談する
+### Issue のコメントから起動する
 
-GitHub App 設定で **Issue comment** の購読を追加する。Issues の書き込み権限と、既存 installation の権限変更時の追加承認は上記の手順を使う。運用者のログインと Codex 接続、Project の plan Routine（許可ユーザーを含む）の設定も必要。マイグレーション 0013 が既存の Project ごとに有効な plan Routine を作り、Project の許可ユーザーを移す（[判断](pdr/records/PDR-20261129-planning-routine-writable.md)）。
+GitHub App 設定で **Issue comment** の購読を追加する。Issues の書き込み権限と、既存 installation の権限変更時の追加承認は上記の手順を使う。運用者のログインと Model Provider の接続、Issue のコメントを Trigger に持つ有効な Routine（許可ユーザーを含む）の設定も必要。
 
-許可されたアカウントで open な Issue の新規コメント先頭に `@tailos plan` を投稿する。plan Routine の Session で Agent が計画または質問を Issue にコメントするので、`@tailos <回答・修正依頼>` で続ける。再度の `@tailos plan` も同じ Session で続ける。編集や削除では再実行せず、引用やコードフェンス中のメンションは受け付けない。実装は label の Routine から開始し、コメントでは起動しない。
+許可されたアカウントが open な Issue に新しくコメントすると、該当する Routine がすべて起動する。`@tailos` やコマンド語は要らない。Routine は Issue ごとに 1 つの Session を続け、コメントの全文をメッセージとして渡す。何をするか、どのコメントに応えるかは Routine のプロンプトに書く。コメントの編集・削除と Bot の投稿では起動しない。[判断](pdr/records/PDR-20261225-issue-comment-routines.md)
 
-アプリは Turn ごとの状態画像だけを投稿し、計画の本文は Agent が gh で投稿する。Session の閲覧は従来どおり運用者だけに許可するが、Agent の返信は Issue の閲覧者に公開される。マイグレーション 0013 は、進行中の Run と未送信の planning_replies がない状態で適用する。 マイグレーション 0014 は、計画会話専用だった `planning_*` のテーブルを DROP する。旧計画会話の受付記録・スナップショット・返信の送信状態は消え、会話の本文は Session のメッセージに残る。
+`@tailos plan` で起動していた Routine は、設定を変えなくても `@tailos` のないコメントで起動するようになる。すべてのコメントで動かしたくない場合は、Settings で無効にするかプロンプトを直す。
 
-受付後に停止しても、待っているメッセージの Turn 作成（session_inbox）、queued Run の起動、期限切れ通知リースの再取得を Cron が回収する。作業中に届いたコメントや label は捨てずに順に処理する。続ける Session がないコメントへの案内は issue_guidance に残り、送信の状態は state / attempts / error_category / next_attempt_at で確認する。ジョブの 32 KiB に収まらない長いコメントの Turn は `message_too_large` で失敗する。
+アプリは Turn ごとの状態画像だけを投稿し、返信の本文は Agent が gh で投稿する。Session の閲覧は従来どおり運用者だけに許可するが、Agent の返信は Issue の閲覧者に公開される。
+
+受付後に停止しても、待っているメッセージの Turn 作成（session_inbox）、queued Run の起動、期限切れ通知リースの再取得を Cron が回収する。作業中に届いたコメントや label は捨てずに順に処理する。ジョブの 32 KiB に収まらない長いコメントの Turn は `message_too_large` で失敗する。

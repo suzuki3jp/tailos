@@ -2,10 +2,7 @@ import {
   d1Routines,
   replayIssueDelivery,
 } from "@/infrastructure/d1/routines.ts";
-import {
-  implementationPrompt,
-  planningPrompt,
-} from "@/application/routines/routines.ts";
+import { implementationPrompt } from "@/application/routines/routines.ts";
 import { Hono } from "hono";
 import { expect, test, vi, type TestContext } from "vitest";
 import { createGithubWebhook } from "./github-webhook.ts";
@@ -13,10 +10,7 @@ import { ProjectChanged } from "@/application/triggers/admit-trigger.ts";
 import { requestDiagnostics } from "@/presentation/http/middlewares/request-diagnostics.ts";
 import { createTestDb } from "@/infrastructure/d1/testing.ts";
 import { d1Projects } from "@/infrastructure/d1/projects.ts";
-import {
-  admitIssueMessage,
-  latestCommentSession,
-} from "@/infrastructure/d1/session-inbox.ts";
+import { admitIssueMessage } from "@/infrastructure/d1/session-inbox.ts";
 import type { Bindings } from "@/bindings.ts";
 
 const settings = {
@@ -27,6 +21,7 @@ const settings = {
   maxRunMinutes: 30,
 };
 const allowedActors = ["allowed"];
+const commentPrompt = "Answer the comment.";
 type Kind = "label" | "comment";
 type Change =
   | "settings"
@@ -44,15 +39,15 @@ async function fixture(t: TestContext, kind: Kind, change: Change) {
   const project = await store.create(settings, owner);
   const routines = d1Routines(DB);
   const routine = await routines.save(owner, project.project.id, {
-    name: kind === "label" ? "Implementation" : "Planning",
+    name: kind === "label" ? "Implementation" : "Comments",
     enabled: true,
     trigger:
       kind === "label"
         ? { version: 1, type: "github.issue-label", label: "tailos:run" }
-        : { version: 1, type: "github.issue-comment", command: "plan" },
+        : { version: 1, type: "github.issue-comment" },
     allowedActors,
     engine: "codex",
-    prompt: kind === "label" ? implementationPrompt : planningPrompt,
+    prompt: kind === "label" ? implementationPrompt : commentPrompt,
   });
   let attempts = 0;
   const race = async () => {
@@ -114,8 +109,6 @@ async function fixture(t: TestContext, kind: Kind, change: Change) {
     async () => {},
     (env, id) => d1Routines(env.DB).candidates(id),
     (env, source, id, scope) => replayIssueDelivery(env.DB, source, id, scope),
-    async (env, scope) =>
-      (await latestCommentSession(env.DB, scope))?.routineId ?? null,
   );
   const app = new Hono<{ Bindings: Bindings }>()
     .use("*", requestDiagnostics)
@@ -133,7 +126,7 @@ async function fixture(t: TestContext, kind: Kind, change: Change) {
           comment: {
             id: 100,
             user: { login: "allowed", type: "User" },
-            body: "@tailos plan",
+            body: "How should this work?",
             html_url: "https://github.com/owner/repo/issues/3#issuecomment-100",
           },
         }),
@@ -176,7 +169,7 @@ test.for(["label", "comment"] as const)(
     ).first<{ execution_context: string; timeout: number }>();
     const context = JSON.parse(row!.execution_context);
     expect(context).toMatchObject(
-      kind === "label" ? {} : { instructions: planningPrompt },
+      kind === "label" ? {} : { instructions: commentPrompt },
     );
     expect(context).not.toHaveProperty("mode");
     expect(row!.timeout).toBe(120_000);

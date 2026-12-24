@@ -1,4 +1,3 @@
-import { issueGuidanceStore } from "@/infrastructure/d1/issue-guidance.ts";
 import type { Bindings } from "@/bindings.ts";
 import { sendIssueNotifications } from "@/application/notifications/issue-comment.ts";
 import { issueNotificationStore } from "@/infrastructure/d1/issue-notifications.ts";
@@ -15,14 +14,9 @@ export async function deliverIssueNotifications(env: Bindings) {
     appId: env.TAILOS_GH_APP_ID,
     privateKey: env.TAILOS_GH_APP_PRIVATE_KEY,
   });
-  for (const store of [
+  await sendIssueNotifications(
     issueNotificationStore(env.DB),
-    issueGuidanceStore(env.DB),
-  ])
-    await sendIssueNotifications(
-      store,
-      env.TAILOS_WEB_ORIGIN,
-      (target, marker, body, id) =>
-        github.issueComment(target, marker, body, id),
-    );
+    env.TAILOS_WEB_ORIGIN,
+    (target, marker, body, id) => github.issueComment(target, marker, body, id),
+  );
 }

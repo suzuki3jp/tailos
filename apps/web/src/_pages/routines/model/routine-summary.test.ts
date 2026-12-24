@@ -17,7 +17,6 @@ test("describes each trigger by its GitHub event and condition", () => {
   const comment = {
     version: 1,
     type: "github.issue-comment",
-    command: "plan",
   } as const;
   expect([triggerEvent(label), triggerCondition(label)]).toEqual([
     "labeled",
@@ -25,6 +24,6 @@ test("describes each trigger by its GitHub event and condition", () => {
   ]);
   expect([triggerEvent(comment), triggerCondition(comment)]).toEqual([
     "commented",
-    "@tailos plan",
+    undefined,
   ]);
 });

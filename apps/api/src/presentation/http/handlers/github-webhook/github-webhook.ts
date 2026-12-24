@@ -1,6 +1,5 @@
 import {
   dispatchIssueEvent,
-  type IssueGuidance,
   type IssueIgnoreReason,
   type IssueReplayScope,
   type IssueResult,
@@ -54,19 +53,6 @@ export function createGithubWebhook(
     scope: IssueReplayScope,
     diagnostics?: { traceId: string; requestId: string },
   ) => Promise<IssueResult[]> = async () => [],
-  latestCommentSession: (
-    env: Bindings,
-    scope: {
-      ownerId: string;
-      projectId: string;
-      repositoryId: number;
-      issueNumber: number;
-    },
-  ) => Promise<string | null> = async () => null,
-  guide: (
-    env: Bindings,
-    guidance: IssueGuidance,
-  ) => Promise<void> = async () => {},
 ) {
   const githubWebhook = new Hono<{ Bindings: Bindings }>();
   githubWebhook.post("/", bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
@@ -137,7 +123,6 @@ export function createGithubWebhook(
         : "github.issue-label";
     let result;
     let ignoredReason: IssueIgnoreReason = "repository";
-    let guided = false;
     try {
       result = await dispatchIssueEvent(
         {
@@ -159,11 +144,6 @@ export function createGithubWebhook(
               c.get("diagnosticRequest"),
             ),
           admit: admit(c.env),
-          latestCommentSession: (scope) => latestCommentSession(c.env, scope),
-          guide: async (guidance) => {
-            await guide(c.env, guidance);
-            guided = true;
-          },
           ignored: (reason) => {
             ignoredReason = reason;
           },
@@ -176,7 +156,7 @@ export function createGithubWebhook(
     // GitHub gets its answer without waiting: the Turns and the issue
     // comments are already saved.
     const started = result.started;
-    if (started.length || guided)
+    if (started.length)
       c.executionCtx.waitUntil(
         Promise.all(
           started.map((runId) =>
@@ -193,10 +173,7 @@ export function createGithubWebhook(
         await decision("project_config", "failed", routineId);
       return c.json({ ...body, error: "routine_admission_failed" }, 503);
     }
-    if (!result.results.length) {
-      if (guided) return c.json(body, 202);
-      return ignore(ignoredReason);
-    }
+    if (!result.results.length) return ignore(ignoredReason);
     return c.json(body, 202);
   });
 

@@ -72,13 +72,13 @@ function startNext(
 
 /**
  * Adds a message to the Session its Routine keeps for the issue, creating the
- * Session for a message that may start one. The message becomes a Turn at
- * once if the Session has none in progress; otherwise it waits.
+ * Session if there is none. The message becomes a Turn at once if the Session
+ * has none in progress; otherwise it waits.
  */
 export async function admitIssueMessage(
   db: D1Database,
   input: IssueMessage,
-): Promise<IssueMessageReceipt | null> {
+): Promise<IssueMessageReceipt> {
   const sessionId = crypto.randomUUID();
   const runId = crypto.randomUUID();
   const now = Date.now();
@@ -119,7 +119,7 @@ export async function admitIssueMessage(
   >([
     db
       .prepare(`INSERT INTO sessions (id, owner_id, project_id, target, title, trigger_metadata, created_at)
-      SELECT ?, ?, ?, ?, ?, ?, ? WHERE ? = 1 AND NOT EXISTS (SELECT 1 FROM routine_sessions WHERE ${key})
+      SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM routine_sessions WHERE ${key})
         AND NOT ${delivered} AND ${current}`)
       .bind(
         sessionId,
@@ -129,7 +129,6 @@ export async function admitIssueMessage(
         input.initialTitle,
         input.triggerMetadata,
         now,
-        input.startsSession ? 1 : 0,
         ...keyBindings,
         ...deliveryBindings,
         ...currentBindings,
@@ -224,7 +223,6 @@ export async function admitIssueMessage(
     throw new Error("Trigger delivery does not match its original owner");
   if (state && "current" in state && state.current === 0)
     throw new ProjectChanged("Project changed before admission");
-  if (!input.startsSession) return null;
   throw new Error("Trigger admission did not complete");
 }
 
@@ -251,28 +249,6 @@ export async function dispatchSessionInbox(db: D1Database): Promise<string[]> {
     if (id) ids.push(id);
   }
   return ids;
-}
-
-/**
- * The Session a comment without a command continues: the one most recently
- * given a message among the issue's Sessions of comment Routines.
- */
-export async function latestCommentSession(
-  db: D1Database,
-  input: {
-    ownerId: string;
-    projectId: string;
-    repositoryId: number;
-    issueNumber: number;
-  },
-) {
-  return db
-    .prepare(`SELECT rs.routine_id AS routineId FROM routine_sessions rs JOIN routines r ON r.id = rs.routine_id
-    WHERE rs.owner_id = ? AND rs.project_id = ? AND rs.repository_id = ? AND rs.issue_number = ?
-      AND json_extract(r.config, '$.trigger.type') = 'github.issue-comment'
-    ORDER BY rs.last_message_at DESC LIMIT 1`)
-    .bind(input.ownerId, input.projectId, input.repositoryId, input.issueNumber)
-    .first<{ routineId: string }>();
 }
 
 /** The execution settings of a Session's latest Turn, for its next one. */

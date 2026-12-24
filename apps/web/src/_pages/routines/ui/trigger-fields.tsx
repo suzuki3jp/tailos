@@ -21,7 +21,7 @@ const kinds = [
 
 const events = [
   { id: "github.issue-label", label: "Issue: labeled" },
-  { id: "github.issue-comment", label: "Issue: @tailos plan" },
+  { id: "github.issue-comment", label: "Issue: commented" },
   { id: "github.pr-opened", label: "PullRequest: opened" },
   { id: "github.pr-updated", label: "PullRequest: updated" },
   { id: "github.pr-commented", label: "PullRequest: commented" },

@@ -3,16 +3,13 @@ import {
   createServerApi,
   dehydrateApiQueries,
 } from "@/shared/api/index.server";
-import { accountProfileQueryOptions } from "@/entities/account";
-import { accountSessionsQueryOptions } from "@/entities/session";
 import { routinesQueryOptions } from "@/entities/routine";
-import { projectsQueryOptions } from "@/features/select-project";
+import { prefetchSidebar } from "@/widgets/page-shell/index.server";
 import { routineSessionsQueryOptions } from "./routine-sessions";
 
 /**
- * Reads what a Routines page shows, in parallel: the sidebar's account and
- * Recent Sessions, the Project, its Routines and, for one Routine, its
- * Sessions. Each call belongs to one request.
+ * Reads what a Routines page shows, in parallel: the sidebar with
+ * its Projects, the Project's Routines and, for one Routine, its Sessions. Each call belongs to one request.
  */
 export async function prefetchRoutines(
   cookie: string,
@@ -25,9 +22,7 @@ export async function prefetchRoutines(
   try {
     const api = createServerApi(cookie);
     await Promise.all([
-      cache.prefetchQuery(accountProfileQueryOptions(api)),
-      cache.prefetchInfiniteQuery(accountSessionsQueryOptions(api)),
-      cache.prefetchQuery(projectsQueryOptions(api)),
+      prefetchSidebar(cache, api),
       cache.prefetchQuery(routinesQueryOptions(projectId, api)),
       routineId &&
         cache.prefetchQuery(

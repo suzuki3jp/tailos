@@ -13,9 +13,12 @@ const meta = preview.meta({
   },
   argTypes: {
     children: { control: false },
-    size: { control: "inline-radio", options: ["sm", "md", "lg"] },
+    size: { control: "inline-radio", options: ["mini", "sm", "md", "lg"] },
   },
 });
+
+/** 20px with a 16px icon, as in the sidebar. */
+export const Mini = meta.story({ args: { size: "mini" } });
 
 /** 24px. */
 export const Small = meta.story({ args: { size: "sm" } });

@@ -23,3 +23,11 @@ test("uses a 20px icon for 24px, 28px and 32px buttons", () => {
     expect.arrayContaining(["size-8", icon]),
   );
 });
+
+test("uses a 16px icon for the 20px button", () => {
+  const mini = classes({ size: "mini" });
+  expect(mini).toEqual(
+    expect.arrayContaining(["size-5", "[&_svg:not([class*='size-'])]:size-4"]),
+  );
+  expect(mini).not.toContain("[&_svg:not([class*='size-'])]:size-5");
+});

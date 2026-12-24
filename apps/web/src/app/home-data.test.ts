@@ -7,7 +7,10 @@ import {
 } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
 import { prefetchNavigation } from "./home-data";
-import { accountSessionsQueryOptions } from "@/entities/session";
+import {
+  accountSessionsQueryOptions,
+  projectSessionsQueryOptions,
+} from "@/entities/session";
 import { accountProfileQueryOptions } from "@/entities/account";
 import { apiOrigin } from "@/shared/config";
 
@@ -63,6 +66,13 @@ test("starts the profile and both protected lists before awaiting either and hyd
     Response.json({ items: [project], nextCursor: null }),
   );
   pending.get("/v1/sessions")?.(Response.json({ items: [], nextCursor: null }));
+  // The Project's own Sessions wait only for the Project to be known.
+  await vi.waitFor(() =>
+    expect(pending.has("/v1/projects/p1/sessions")).toBe(true),
+  );
+  pending.get("/v1/projects/p1/sessions")?.(
+    Response.json({ items: [{ id: "s1" }], nextCursor: null }),
+  );
   const state = await result;
   const serialized = JSON.stringify(state);
   expect(serialized).not.toContain("test-session");
@@ -82,8 +92,11 @@ test("starts the profile and both protected lists before awaiting either and hyd
     expect(profile.getCurrentResult().data?.name).toBe("Operator");
     expect(projects.getCurrentResult().data).toEqual([project]);
     expect(sessions.getCurrentResult().data?.pages[0]?.items).toEqual([]);
+    expect(
+      client.getQueryData(projectSessionsQueryOptions("p1").queryKey),
+    ).toEqual([{ id: "s1" }]);
     await Promise.resolve();
-    expect(http).toHaveBeenCalledTimes(3);
+    expect(http).toHaveBeenCalledTimes(4);
   } finally {
     offProfile();
     profile.destroy();

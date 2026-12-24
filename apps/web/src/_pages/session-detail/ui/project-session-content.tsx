@@ -138,7 +138,7 @@ export function SessionProjectName({ projectId, sessionId }: Props) {
 export function ProjectSessionContent({ projectId, sessionId }: Props) {
   const session = useQuery(projectSessionQueryOptions(projectId, sessionId));
   const timeline = useSessionTimeline(projectId, sessionId);
-  useMarkSeen(session.data?.detail.session);
+  useMarkSeen(session.data?.detail.session, projectId);
   const scroll = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const [newActivity, setNewActivity] = useState(false);

@@ -8,11 +8,14 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { ReactNode, RefAttributes } from "react";
 import { cn } from "../../lib/cn";
 
-const iconButtonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center rounded-sm border border-transparent text-foreground transition-colors outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-focus-visible:border-border data-hovered:bg-control-accent/60 data-pressed:bg-control-accent/60 data-invalid:border-destructive-surface-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
+/** Also styles a link that looks like an IconButton. */
+export const iconButtonVariants = cva(
+  "inline-flex shrink-0 items-center justify-center rounded-sm border border-transparent text-foreground transition-colors outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-focus-visible:border-border data-hovered:bg-control-accent/60 data-pressed:bg-control-accent/60 [a&]:hover:bg-control-accent/60 [a&]:focus-visible:border-border data-invalid:border-destructive-surface-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
   {
     variants: {
       size: {
+        /** 20px with a 16px icon, MINI in Figma. */
+        mini: "size-5 [&_svg:not([class*='size-'])]:size-4",
         /** 24px, S in Figma. */
         sm: "size-6",
         /** 28px, M in Figma. */
@@ -27,8 +30,8 @@ const iconButtonVariants = cva(
 
 /**
  * A square button with a 20px default icon: 24px (`sm`), 28px (`md`) or 32px
- * (`lg`). Home / Design Systems / IconButton in Figma. With no visible text,
- * it needs an `aria-label`.
+ * (`lg`), or 20px with a 16px icon (`mini`). Home / Design Systems / IconButton
+ * in Figma. With no visible text, it needs an `aria-label`.
  */
 export function IconButton({
   className,

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LoopComposer, type LoopMessage } from "@/features/compose-loop";
 import { sessionPath } from "@/shared/lib/session-path";
-import { accountSessionsQueryOptions } from "@/entities/session";
+import { invalidateSessionLists } from "@/entities/session";
 import { startSession, StartSessionError } from "../api/start-session";
 import {
   CurrentProjectSelect,
@@ -53,9 +53,7 @@ export function StartSessionComposer() {
     mutationFn: (input: Parameters<typeof startSession>[0]) =>
       startSession(input),
     onSuccess: async ({ sessionId, projectId }) => {
-      await queryClient.invalidateQueries({
-        queryKey: accountSessionsQueryOptions().queryKey,
-      });
+      await invalidateSessionLists(queryClient, projectId);
       router.push(sessionPath(sessionId, projectId));
     },
   });

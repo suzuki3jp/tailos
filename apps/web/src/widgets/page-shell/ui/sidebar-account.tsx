@@ -12,7 +12,8 @@ export function SidebarAccount() {
   const data = account.isError ? undefined : account.data;
   const unauthorized = requestErrorStatus(account.error) === 401;
   return (
-    <div className="mt-auto shrink-0">
+    // Stays in view while longer lists scroll behind it.
+    <div className="sticky bottom-0 mt-auto shrink-0 bg-sidebar">
       <Link
         href="/login"
         className="flex h-15 min-w-0 items-center gap-2.5 px-3 hover:bg-sidebar-accent"

@@ -41,6 +41,24 @@ test("renders prefetched session and execution history without waiting for the l
         ],
         nextCursor: null,
       });
+    if (path === "/v1/projects")
+      return Response.json({
+        items: [
+          { id: "project", name: "Sample project", repository: "owner/repo" },
+        ],
+        nextCursor: null,
+      });
+    if (path === "/v1/projects/project/sessions")
+      return Response.json({
+        items: [
+          {
+            id: "session",
+            title: "Sample session",
+            project: { id: "project" },
+          },
+        ],
+        nextCursor: null,
+      });
     if (path === "/v1/projects/project/sessions/session")
       return Response.json({
         projectName: "Sample project",
@@ -93,7 +111,7 @@ test("renders prefetched session and execution history without waiting for the l
   expect(sidebar).toBeGreaterThan(skipLink?.index ?? Infinity);
   expect(html).toContain('id="page-content" tabindex="-1"');
   expect(html).toContain("Sample project");
-  // The sidebar's Recent Sessions marks the open Session; no right panel lists them.
+  // The sidebar marks the open Session; no right panel lists them.
   expect(html).toMatch(
     /<a[^>]*href="\/project\/sessions\/session"[^>]*aria-current="page"[^>]*>/,
   );
@@ -113,5 +131,6 @@ test("renders prefetched session and execution history without waiting for the l
   expect(html).not.toContain("Execution history could not be loaded.");
   expect(html).toContain("Session Operator");
   expect(html).toContain("session@example.test");
-  expect(http).toHaveBeenCalledTimes(3);
+  expect(html).toContain('href="/sessions/new?project=project"');
+  expect(http).toHaveBeenCalledTimes(5);
 });

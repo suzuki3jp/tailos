@@ -1,9 +1,12 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { accountSessionsQueryOptions } from "@/entities/session";
+import { invalidateSessionLists } from "@/entities/session";
 import { api } from "@/shared/api";
 
-export function useMarkSeen(session?: { id: string; updatedAt: number }) {
+export function useMarkSeen(
+  session?: { id: string; updatedAt: number },
+  projectId?: string,
+) {
   const cache = useQueryClient();
   const id = session?.id;
   const updatedAt = session?.updatedAt;
@@ -21,10 +24,7 @@ export function useMarkSeen(session?: { id: string; updatedAt: number }) {
         json: { updatedAt },
       });
       if (response.ok) {
-        await cache.invalidateQueries({
-          queryKey: accountSessionsQueryOptions().queryKey,
-          refetchType: "all",
-        });
+        await invalidateSessionLists(cache, projectId, "all");
       }
     }
     function onVisible() {
@@ -34,5 +34,5 @@ export function useMarkSeen(session?: { id: string; updatedAt: number }) {
     onVisible();
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [cache, id, updatedAt]);
+  }, [cache, id, projectId, updatedAt]);
 }

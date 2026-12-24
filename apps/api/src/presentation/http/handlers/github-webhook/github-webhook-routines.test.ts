@@ -31,8 +31,13 @@ test("signed label webhook runs the saved Routine with the Project settings", as
     prompt: "Implement the issue identified by structured job context.",
     model: "test-model",
     effort: "high",
-    trigger: { version: 1, type: "github.issue-label", label: "build" },
-    allowedActors: ["builder"],
+    triggers: [
+      {
+        type: "github.issue-label",
+        labels: ["build"],
+        allowedActors: ["builder"],
+      },
+    ],
   }))!;
   const schedule = vi.fn(async () => {
     throw new Error("alarm unavailable");
@@ -199,8 +204,13 @@ test("a Claude Routine starts its Turn on the owner's Claude connection", async 
     prompt: "Implement the issue identified by structured job context.",
     model: "claude-opus-5-5",
     effort: "xhigh",
-    trigger: { version: 1, type: "github.issue-label", label: "build" },
-    allowedActors: ["builder"],
+    triggers: [
+      {
+        type: "github.issue-label",
+        labels: ["build"],
+        allowedActors: ["builder"],
+      },
+    ],
   });
   const env = {
     ...login,
@@ -286,22 +296,22 @@ test.for([
       enabled: true,
       engine: "codex",
       prompt: "Review the pull request.",
-      trigger: { version: 1, type },
-      allowedActors: ["tailos-app[bot]"],
+      triggers: [{ type, allowedActors: ["tailos-app[bot]"] }],
     });
     await d1Routines(db).save(owner.id, project.id, {
       name: "Other event",
       enabled: true,
       engine: "codex",
       prompt: "Review the pull request.",
-      trigger: {
-        version: 1,
-        type:
-          type === "github.pr-opened"
-            ? "github.pr-updated"
-            : "github.pr-opened",
-      },
-      allowedActors: ["reviewer"],
+      triggers: [
+        {
+          type:
+            type === "github.pr-opened"
+              ? "github.pr-updated"
+              : "github.pr-opened",
+          allowedActors: ["reviewer"],
+        },
+      ],
     });
     const schedule = vi.fn(async () => {});
     const env = {

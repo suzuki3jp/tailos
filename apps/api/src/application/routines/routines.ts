@@ -2,7 +2,7 @@ import * as v from "valibot";
 import { agentEngines, supportsSelection } from "@tailos/core/models";
 import type { AgentConnected } from "@/application/auth/agent-connection.ts";
 import { promptText, pullRequestTriggerTypes } from "@tailos/core/runner";
-import { projectName } from "@/application/projects/settings.ts";
+import { allowedActors, projectName } from "@/application/projects/settings.ts";
 import { schedule } from "./schedule.ts";
 
 export const implementationPrompt =
@@ -19,73 +19,57 @@ export const currentInstructions = (instructions: string | undefined) =>
   instructions === legacyImplementationPrompt
     ? implementationPrompt
     : instructions;
-export const labelTrigger = v.strictObject({
-  version: v.literal(1),
-  type: v.literal("github.issue-label"),
-  label: v.pipe(v.string(), v.minLength(1), v.maxLength(50)),
-});
-/**
- * A new comment on an issue. What to do with it is up to the Routine's
- * prompt. Triggers saved when only `@tailos plan` started a Routine still
- * carry its command, which is dropped as they are read.
- */
-const commentTrigger = v.object({
-  version: v.literal(1),
-  type: v.literal("github.issue-comment"),
-});
-const pullRequestTrigger = v.strictObject({
-  version: v.literal(1),
-  type: v.picklist(pullRequestTriggerTypes),
-});
-const scheduleTrigger = v.strictObject({
-  version: v.literal(1),
-  type: v.literal("schedule"),
-  schedule,
-});
+export const label = v.pipe(v.string(), v.minLength(1), v.maxLength(50));
+/** What starts a Routine; each GitHub Trigger has its own allowed users. */
+const routineTrigger = v.variant("type", [
+  v.strictObject({
+    type: v.literal("github.issue-label"),
+    /** Any one of these labels starts the Routine. */
+    labels: v.pipe(v.array(label), v.minLength(1), v.maxLength(100)),
+    allowedActors,
+  }),
+  // A new comment on an issue. What to do with it is up to the prompt.
+  v.strictObject({ type: v.literal("github.issue-comment"), allowedActors }),
+  v.strictObject({ type: v.picklist(pullRequestTriggerTypes), allowedActors }),
+  v.strictObject({ type: v.literal("schedule"), schedule }),
+]);
+export type RoutineTrigger = v.InferOutput<typeof routineTrigger>;
+export const maxTriggers = 10;
 const option = v.pipe(
   v.string(),
   v.trim(),
   v.minLength(1),
   v.check((value) => !/[\p{Cc}\u2028\u2029]/u.test(value)),
 );
-const routineFields = {
+/** What a Routine has besides its Triggers. */
+export const routineFields = {
   name: projectName,
   enabled: v.optional(v.boolean(), false),
-  trigger: v.variant("type", [
-    labelTrigger,
-    commentTrigger,
-    pullRequestTrigger,
-    scheduleTrigger,
-  ]),
-  allowedActors: v.pipe(v.array(v.string()), v.maxLength(100)),
   prompt: promptText,
   engine: v.picklist(agentEngines),
   model: v.optional(option),
   effort: v.optional(option),
 };
-const revision = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
-const settingsObject = v.strictObject(routineFields);
-const checkActors = ({
-  trigger,
-  allowedActors,
-}: v.InferOutput<typeof settingsObject>) =>
-  trigger.type === "schedule"
-    ? allowedActors.length === 0
-    : allowedActors.length > 0;
-export const routineSettings = v.pipe(settingsObject, v.check(checkActors));
-export const routineUpdate = v.pipe(
-  v.strictObject({ ...routineFields, revision }),
-  v.check((settings) => checkActors(settings)),
+export const routineRevision = v.pipe(
+  v.number(),
+  v.safeInteger(),
+  v.minValue(1),
 );
-export const routine = v.strictObject({
+export const routineSettings = v.strictObject({
   ...routineFields,
-  id: v.pipe(v.string(), v.uuid()),
-  projectId: v.pipe(v.string(), v.uuid()),
-  revision,
-  deletedAt: v.nullable(v.number()),
+  triggers: v.pipe(
+    v.array(routineTrigger),
+    v.minLength(1),
+    v.maxLength(maxTriggers),
+  ),
 });
 export type RoutineSettings = v.InferOutput<typeof routineSettings>;
-export type Routine = v.InferOutput<typeof routine>;
+export type Routine = RoutineSettings & {
+  id: string;
+  projectId: string;
+  revision: number;
+  deletedAt: number | null;
+};
 export type RoutineChange = {
   id: number;
   routineId: string;

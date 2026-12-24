@@ -4,6 +4,7 @@ import type {
   Routine,
   RoutineSettings,
 } from "@/application/routines/routines.ts";
+import { toSingleTrigger } from "@/application/routines/single-trigger.ts";
 import { encodePageCursor } from "@/application/pagination/cursor.ts";
 import {
   cursor,
@@ -35,25 +36,20 @@ const projectView = ({
   ...(triggerLabel !== undefined && { triggerLabel }),
 });
 
-const routineView = ({
-  name,
-  enabled,
-  trigger,
-  allowedActors,
-  engine,
-  model,
-  effort,
-  prompt,
-}: RoutineSettings) => ({
-  name,
-  enabled,
-  trigger,
-  allowedActors,
-  engine,
-  model: model ?? null,
-  effort: effort ?? null,
-  prompt,
-});
+function routineView(settings: RoutineSettings) {
+  const { name, enabled, engine, model, effort, prompt } = settings;
+  const { trigger, allowedActors } = toSingleTrigger(settings);
+  return {
+    name,
+    enabled,
+    trigger,
+    allowedActors,
+    engine,
+    model: model ?? null,
+    effort: effort ?? null,
+    prompt,
+  };
+}
 const routineIdentity = (routine: Routine) => ({
   id: routine.id,
   projectId: routine.projectId,

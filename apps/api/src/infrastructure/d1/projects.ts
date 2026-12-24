@@ -2,6 +2,7 @@ import {
   implementationPrompt,
   routineSettings,
 } from "@/application/routines/routines.ts";
+import { storedConfig } from "@/application/routines/single-trigger.ts";
 import type { D1Database } from "@cloudflare/workers-types";
 import * as v from "valibot";
 import {
@@ -263,12 +264,13 @@ export function d1Projects(db: D1Database): ProjectStore {
           const settings = v.parse(routineSettings, {
             name: "Issue implementation",
             enabled: true,
-            trigger: {
-              version: 1,
-              type: "github.issue-label",
-              label: legacyLabel,
-            },
-            allowedActors: project.allowedActors,
+            triggers: [
+              {
+                type: "github.issue-label",
+                labels: [legacyLabel],
+                allowedActors: project.allowedActors,
+              },
+            ],
             prompt: implementationPrompt,
             engine: "codex",
           });
@@ -279,7 +281,7 @@ export function d1Projects(db: D1Database): ProjectStore {
               .bind(
                 project.id,
                 project.id,
-                JSON.stringify(settings),
+                storedConfig(settings),
                 now,
                 now,
                 actorId,

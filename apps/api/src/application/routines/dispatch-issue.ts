@@ -10,7 +10,7 @@ import {
 } from "@/application/triggers/admit-trigger.ts";
 import { agentConnectionId } from "@/application/auth/agent-connection.ts";
 import type { parseGithubEvent } from "@/application/triggers/github-event.ts";
-import type { Routine } from "./routines.ts";
+import type { Routine, RoutineTrigger } from "./routines.ts";
 
 export type IssueIgnoreReason =
   | "repository"
@@ -51,7 +51,6 @@ const unmatchedReason = {
 
 function githubTrigger(
   event: IssueEvent,
-  routine: Routine,
   issue: { issueNumber: number; issueContentHash?: string },
 ): RunTrigger {
   if (event.kind === "pull-request")
@@ -59,37 +58,41 @@ function githubTrigger(
       kind: "github.pull-request",
       pullRequestNumber: issue.issueNumber,
     };
-  if (routine.trigger.type === "github.issue-label")
+  if (event.kind === "label")
     return {
       kind: "github.issue-label",
       ...issue,
-      label: routine.trigger.label,
+      label: event.data.label.name,
     };
   return { kind: "github.issue-comment", ...issue };
 }
 
-const allows = (routine: Routine, login: string) =>
-  routine.allowedActors.some(
+const allows = (trigger: RoutineTrigger, login: string) =>
+  trigger.type !== "schedule" &&
+  trigger.allowedActors.some(
     (actor) => actor.toLowerCase() === login.toLowerCase(),
   );
 const usable = (routine: Routine) => routine.enabled && !routine.deletedAt;
 
-/** Whether an event is what the Routine's Trigger waits for. */
-function matches({ trigger }: Routine, event: IssueEvent) {
+/** Whether an event is what the Trigger waits for. */
+function matches(trigger: RoutineTrigger, event: IssueEvent) {
   switch (event.kind) {
     case "pull-request":
       return trigger.type === event.source;
     case "label":
       return (
         trigger.type === "github.issue-label" &&
-        trigger.label === event.data.label.name
+        trigger.labels.includes(event.data.label.name)
       );
     case "comment":
       return trigger.type === "github.issue-comment";
   }
 }
 
-/** Gives a message to every Routine whose Trigger an event matches. */
+/**
+ * Gives one message to every Routine an event starts, however many of its
+ * Triggers the event matches.
+ */
 export async function dispatchIssueEvent(
   input: {
     event: IssueEvent;
@@ -165,13 +168,14 @@ export async function dispatchIssueEvent(
       // Admission finds the existing Routine Session atomically and queues
       // the delivery, or starts a Session when none exists.
       for (const routine of routines) {
-        if (!usable(routine) || !matches(routine, event)) continue;
-        if (results.has(routine.id)) continue;
-        if (!allows(routine, data.sender.login)) {
+        if (!usable(routine) || results.has(routine.id)) continue;
+        const matched = routine.triggers.filter((item) => matches(item, event));
+        if (matched.length === 0) continue;
+        if (!matched.some((item) => allows(item, data.sender.login))) {
           deps.ignored?.("actor");
           continue;
         }
-        const trigger = githubTrigger(event, routine, issue);
+        const trigger = githubTrigger(event, issue);
         let body = routine.prompt;
         if (event.kind === "comment") body = event.data.comment.body;
         if (event.kind === "pull-request")

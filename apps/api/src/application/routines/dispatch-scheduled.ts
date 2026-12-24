@@ -22,8 +22,11 @@ export async function dispatchScheduledRoutines(
     (routine) =>
       routine.enabled &&
       !routine.deletedAt &&
-      routine.trigger.type === "schedule" &&
-      matchesSchedule(routine.trigger.schedule, scheduledAt),
+      routine.triggers.some(
+        (trigger) =>
+          trigger.type === "schedule" &&
+          matchesSchedule(trigger.schedule, scheduledAt),
+      ),
   );
   if (due.length === 0) return;
 

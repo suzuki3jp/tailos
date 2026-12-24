@@ -592,8 +592,7 @@ test.for([{ oversized: false }, { oversized: true }])(
     const routine = (await d1Routines(DB).save("owner", configured.project.id, {
       name: "Comments",
       enabled: true,
-      trigger: { version: 1, type: "github.issue-comment" },
-      allowedActors: ["allowed"],
+      triggers: [{ type: "github.issue-comment", allowedActors: ["allowed"] }],
       engine: "codex",
       prompt,
     }))!;

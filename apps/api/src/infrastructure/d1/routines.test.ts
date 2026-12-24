@@ -26,8 +26,13 @@ const storedSettings = { ...settings, allowedActors: ["plan-user"] };
 const routineSettings: RoutineSettings = {
   name: "Build",
   enabled: true,
-  trigger: { version: 1, type: "github.issue-label", label: "build" },
-  allowedActors: ["builder"],
+  triggers: [
+    {
+      type: "github.issue-label",
+      labels: ["build"],
+      allowedActors: ["builder"],
+    },
+  ],
   engine: "codex",
   prompt: "Implement the issue and run the repository checks.",
   model: "test-model",
@@ -95,13 +100,12 @@ test("migration preserves label configuration as an enabled Routine and removes 
       .first("n"),
   ).toBe(0);
   const migrated = (await d1Routines(DB).list(owner, id))!.find(
-    (routine) => routine.trigger.type === "github.issue-label",
+    (routine) => routine.triggers[0]?.type === "github.issue-label",
   );
   expect(migrated).toMatchObject({
     id,
     enabled: true,
-    trigger: { label: "build" },
-    allowedActors: ["plan-user"],
+    triggers: [{ labels: ["build"], allowedActors: ["plan-user"] }],
     engine: "codex",
     prompt: implementationPrompt,
   });
@@ -139,7 +143,7 @@ test.for([
     migration: "0015_",
     oldDefault: legacyImplementationPrompt,
     newDefault: implementationPrompt,
-    trigger: routineSettings.trigger,
+    trigger: { version: 1, type: "github.issue-label", label: "build" },
     updatedBy: "migration:git-publication",
   },
   {
@@ -162,7 +166,14 @@ test.for([
     const routine = (id: string, prompt: string, deletedAt: number | null) => [
       id,
       projectId,
-      JSON.stringify({ ...routineSettings, trigger, prompt }),
+      JSON.stringify({
+        name: "Build",
+        enabled: true,
+        trigger,
+        allowedActors: ["builder"],
+        engine: "codex",
+        prompt,
+      }),
       owner,
       deletedAt,
     ];
@@ -266,19 +277,24 @@ test("owned Routine CRUD uses revisions, retains deleted history, and rolls back
 test("a comment Trigger is stored with the command older code requires, and read without it", async (t) => {
   const db = await createTestDb(t);
   const { project } = await d1Projects(db).create(settings, owner);
-  const trigger = { version: 1, type: "github.issue-comment" } as const;
+  const triggers: RoutineSettings["triggers"] = [
+    { type: "github.issue-comment", allowedActors: ["builder"] },
+  ];
   const store = d1Routines(db);
   const saved = await store.save(owner, project.id, {
     ...routineSettings,
-    trigger,
+    triggers,
   });
-  expect(saved?.trigger).toEqual(trigger);
-  expect((await store.list(owner, project.id))?.[0]?.trigger).toEqual(trigger);
+  expect(saved?.triggers).toEqual(triggers);
+  expect((await store.list(owner, project.id))?.[0]?.triggers).toEqual(
+    triggers,
+  );
   const config = await db
     .prepare("SELECT config FROM routines")
     .first<string>("config");
   expect(JSON.parse(config ?? "null").trigger).toEqual({
-    ...trigger,
+    version: 1,
+    type: "github.issue-comment",
     command: "plan",
   });
 });
@@ -357,6 +373,58 @@ test("label dispatch isolates matching Routines, snapshots options, replays afte
       issueNumber: event.issue.number,
     }),
   ).toEqual([]);
+});
+test("an event matching several Triggers of a Routine gives it one message, judging each Trigger's users", async (t) => {
+  const db = await createTestDb(t);
+  const projects = d1Projects(db);
+  const p = await projects.create(settings, owner);
+  const store = d1Routines(db);
+  const routine = (await store.save(owner, p.project.id, {
+    ...routineSettings,
+    triggers: [
+      {
+        type: "github.issue-label",
+        labels: ["build", "urgent"],
+        allowedActors: ["builder"],
+      },
+      {
+        type: "github.issue-label",
+        labels: ["build"],
+        allowedActors: ["reviewer"],
+      },
+      { type: "github.issue-comment", allowedActors: ["commenter"] },
+    ],
+  }))!;
+  expect((await store.list(owner, p.project.id))![0]).toEqual(routine);
+  const send = (deliveryId: string, label: string, login: string) =>
+    dispatchIssueEvent(
+      {
+        event: {
+          kind: "label",
+          data: { ...event, label: { name: label }, sender: { login } },
+        },
+        deliveryId,
+      },
+      {
+        projects: () => projects.list(),
+        routines: (id) => store.candidates(id),
+        replay: (id, scope) =>
+          replayIssueDelivery(db, "github.issue-label", id, scope),
+        admit: (input) => admitIssueMessage(db, input),
+      },
+    );
+  // Allowed on another Trigger, but not on the one this label matches.
+  expect((await send("a", "urgent", "reviewer")).results).toEqual([]);
+  expect((await send("b", "build", "commenter")).results).toEqual([]);
+  expect((await send("c", "urgent", "Builder")).results).toHaveLength(1);
+  expect((await send("d", "build", "reviewer")).results).toHaveLength(1);
+  const inbox = await db
+    .prepare(
+      "SELECT json_extract(execution_context, '$.trigger.label') AS label FROM session_inbox ORDER BY id",
+    )
+    .all<{ label: string }>();
+  // The Run checks the label that was added, not another one of the Trigger.
+  expect(inbox.results.map((row) => row.label)).toEqual(["urgent", "build"]);
 });
 test("a Routine disabled while a message arrives adds neither a message nor a Turn", async (t) => {
   const db = await createTestDb(t);

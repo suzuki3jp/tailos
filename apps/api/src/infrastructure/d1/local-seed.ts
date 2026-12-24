@@ -38,8 +38,13 @@ const emptyProject = {
 const routineConfig = {
   name: "Review a sample issue",
   enabled: false,
-  trigger: { version: 1, type: "github.issue-label", label: "seed-review" },
-  allowedActors: ["seed-operator"],
+  triggers: [
+    {
+      type: "github.issue-label",
+      labels: ["seed-review"],
+      allowedActors: ["seed-operator"],
+    },
+  ],
   prompt: "Review the sample issue and summarize the next steps.",
   engine: "codex",
 } satisfies RoutineSettings;

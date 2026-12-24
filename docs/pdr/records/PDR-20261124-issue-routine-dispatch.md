@@ -2,7 +2,7 @@
 schema: 1
 id: PDR-20261124-issue-routine-dispatch
 key: triggers.label-automation-dispatch
-status: accepted
+status: superseded
 date: "2026-11-24"
 areas: [triggers, projects, database, api, sessions]
 keywords: [Routine, label, issue_comment, fanout, coalesced, 順番待ち, session_inbox, Session, 冪等性, revision, 移行, 設定管理]

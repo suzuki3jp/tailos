@@ -18,8 +18,7 @@ import type { RoutineSettings } from "@/application/routines/routines.ts";
 const commentRoutine: RoutineSettings = {
   name: "Comments",
   enabled: true,
-  trigger: { version: 1, type: "github.issue-comment" },
-  allowedActors: ["allowed"],
+  triggers: [{ type: "github.issue-comment", allowedActors: ["allowed"] }],
   engine: "codex",
   prompt: "Answer the comment.",
 };

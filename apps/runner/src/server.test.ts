@@ -476,6 +476,63 @@ test("only the controller that sent the job can read or resend it", async (t) =>
   expect((await fetch(`${origin}/health`)).status).toBe(200);
 });
 
+test("tells the controller whether the Agent works, before the job is final", async (t) => {
+  const nativeFetch = globalThis.fetch;
+  let release = () => {};
+  // The final diagnostics keep the job running after its Agent ended.
+  const delivered = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const spy = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input, init) => {
+      if (String(input) !== "https://diag.example/diagnostics")
+        return nativeFetch(input, init);
+      await delivered;
+      return new Response(null, { status: 204 });
+    });
+  t.onTestFinished(() => {
+    release();
+    spy.mockRestore();
+  });
+  const ends: ((failure?: Error) => void)[] = [];
+  const origin = await listen(t, {
+    run: () =>
+      new Promise((resolve, reject) => {
+        ends.push((failure) =>
+          failure ? reject(failure) : resolve({ reply: "done" }),
+        );
+      }),
+  });
+  const ask = (runId: string, init: RequestInit = control) =>
+    fetch(`${origin}/job/${runId}/agent`, init);
+  const job = diagnosticJob(Date.now() + 60_000);
+  expect((await ask(job.runId)).status).toBe(404);
+  expect((await sendJob(origin, job)).status).toBe(202);
+  expect(await (await ask(job.runId)).json()).toEqual({ working: true });
+  expect((await ask(job.runId, {})).status).toBe(401);
+  expect((await ask(randomUUID())).status).toBe(404);
+
+  ends[0]!();
+  await vi.waitFor(async () =>
+    expect(await (await ask(job.runId)).json()).toEqual({ working: false }),
+  );
+  const state = await fetch(`${origin}/job/${job.runId}`, control);
+  expect(await state.json()).toEqual({ status: "running" });
+  release();
+  expect((await terminalStatus(origin, job.runId)).status).toBe("succeeded");
+
+  // The next Turn in the same container, whose Agent fails.
+  const next = diagnosticJob(Date.now() + 60_000);
+  expect((await sendJob(origin, next)).status).toBe(202);
+  expect((await ask(job.runId)).status).toBe(404);
+  expect(await (await ask(next.runId)).json()).toEqual({ working: true });
+  ends[1]!(new Error("Agent failed"));
+  await vi.waitFor(async () =>
+    expect(await (await ask(next.runId)).json()).toEqual({ working: false }),
+  );
+});
+
 test("takes the previous work only from the controller before the job and reports what was saved", async (t) => {
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));

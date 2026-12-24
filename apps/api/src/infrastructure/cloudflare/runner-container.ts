@@ -60,6 +60,10 @@ import {
   devServerPort,
   devServerPorts,
 } from "@tailos/core/browser";
+import { inspectionHost } from "@tailos/core/inspection";
+
+/** The Session whose owner's data the Turn's Agent reads. */
+export type InspectionMcpProps = { sessionId: string };
 
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 250));
 
@@ -91,6 +95,7 @@ type RunnerExports = {
   ModelEgress(options: { props: ModelEgressProps }): Fetcher;
   BrowserRunEgress(options: { props: BrowserRunProps }): Fetcher;
   DevServerIngress(options: { props: BrowserRunProps }): Fetcher;
+  InspectionMcpEgress(options: { props: InspectionMcpProps }): Fetcher;
 };
 
 /**
@@ -592,6 +597,10 @@ export class RunnerContainer
       `*.${devServerDomain}`,
       exports.DevServerIngress(props),
     );
+    await container.interceptOutboundHttp(
+      inspectionHost,
+      exports.InspectionMcpEgress(props),
+    );
   }
 
   /**
@@ -707,6 +716,34 @@ export class RunnerContainer
       bearer,
       expiresAt,
     };
+  }
+
+  async agentWorking(): Promise<boolean> {
+    const runId = await this.ctx.storage.get<string>("runId");
+    const container = this.ctx.container;
+    if (!runId || !container?.running) return false;
+    if (await this.ctx.storage.get<boolean>(agentEgressClosed)) return false;
+    const lease = await this.ctx.storage.get<RefreshLease>("refreshLease");
+    if (lease?.runId !== runId || lease.expiresAt <= Date.now()) return false;
+    // A Run is current from before its Agent starts, in a container that may
+    // have waited since the last Turn, until a later poll notices its end. A
+    // process that an Agent left behind could read in between: ask the Runner.
+    try {
+      const key = await this.ctx.storage.get<string>(runnerKeyStorage);
+      const reply = await container
+        .getTcpPort(8080)
+        .fetch(`http://runner/job/${runId}/agent`, {
+          headers: runnerHeaders(key),
+          signal: AbortSignal.timeout(3_000),
+        });
+      if (reply.ok)
+        return v.parse(v.object({ working: v.boolean() }), await reply.json())
+          .working;
+      await reply.body?.cancel();
+    } catch {
+      // Without an answer, nothing says that the Agent still works.
+    }
+    return false;
   }
 
   /** The Run's GitHub token, for the egress Worker that adds it to requests. */

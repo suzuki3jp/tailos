@@ -1,4 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import type { RunStatus } from "@tailos/core/run-status";
 import { ExecutionContext, githubJobContext } from "@tailos/core/runner";
 import { and, asc, desc, eq, exists, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -13,7 +14,10 @@ import {
   sessions,
   triggerEvents,
 } from "@/infrastructure/d1/schema.ts";
-import type { SessionListStore } from "@/application/sessions/list-sessions.ts";
+import type {
+  SessionListStore,
+  SessionSummary,
+} from "@/application/sessions/list-sessions.ts";
 import * as v from "valibot";
 import { timelineSnapshotFields, readTimelineSnapshot } from "./timeline.ts";
 
@@ -50,8 +54,66 @@ function readJobContext(json: string | null) {
   }
 }
 
+function summary(row: {
+  id: string;
+  title: string;
+  trigger: string | null;
+  projectId: string | null;
+  createdAt: number;
+  updatedAt: number;
+  lastSeenAt: number | null;
+  runId: string | null;
+  runStatus: RunStatus | null;
+  errorCode: string | null;
+}): SessionSummary {
+  return {
+    id: row.id,
+    title: row.title,
+    trigger: readTrigger(row.trigger),
+    project: row.projectId ? { id: row.projectId } : null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    unread: row.lastSeenAt === null || row.updatedAt > row.lastSeenAt,
+    latestRun:
+      row.runId && row.runStatus
+        ? { id: row.runId, status: row.runStatus, errorCode: row.errorCode }
+        : null,
+  };
+}
+
+/** The account a Session belongs to. */
+export async function sessionOwner(database: D1Database, id: string) {
+  const [session] = await drizzle(database)
+    .select({ ownerId: sessions.ownerId })
+    .from(sessions)
+    .where(eq(sessions.id, id));
+  return session?.ownerId ?? null;
+}
+
 export function d1Sessions(database: D1Database) {
   const db = drizzle(database);
+  const summaries = () =>
+    db
+      .select({
+        id: sessions.id,
+        title: sessions.title,
+        trigger: sessions.trigger,
+        projectId: sessions.projectId,
+        createdAt: sessions.createdAt,
+        updatedAt: sessions.updatedAt,
+        lastSeenAt: sessions.lastSeenAt,
+        runId: runs.id,
+        runStatus: runs.status,
+        errorCode: runs.errorCode,
+      })
+      .from(sessions)
+      .leftJoin(
+        runs,
+        eq(
+          runs.id,
+          sql`(SELECT id FROM runs WHERE session_id = ${sessions.id} ORDER BY created_at DESC, id DESC LIMIT 1)`,
+        ),
+      );
   return {
     async markSeen(id: string, ownerId: string, updatedAt: number) {
       // Only acknowledge the version rendered by the browser.
@@ -71,27 +133,7 @@ export function d1Sessions(database: D1Database) {
         SessionListStore["list"]
       >
     ) {
-      const rows = await db
-        .select({
-          id: sessions.id,
-          title: sessions.title,
-          trigger: sessions.trigger,
-          projectId: sessions.projectId,
-          createdAt: sessions.createdAt,
-          updatedAt: sessions.updatedAt,
-          lastSeenAt: sessions.lastSeenAt,
-          runId: runs.id,
-          runStatus: runs.status,
-          errorCode: runs.errorCode,
-        })
-        .from(sessions)
-        .leftJoin(
-          runs,
-          eq(
-            runs.id,
-            sql`(SELECT id FROM runs WHERE session_id = ${sessions.id} ORDER BY created_at DESC, id DESC LIMIT 1)`,
-          ),
-        )
+      const rows = await summaries()
         .where(
           and(
             eq(sessions.ownerId, ownerId),
@@ -135,19 +177,13 @@ export function d1Sessions(database: D1Database) {
         )
         .orderBy(desc(sessions.updatedAt), desc(sessions.id))
         .limit(limit);
-      return rows.map((row) => ({
-        id: row.id,
-        title: row.title,
-        trigger: readTrigger(row.trigger),
-        project: row.projectId ? { id: row.projectId } : null,
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
-        unread: row.lastSeenAt === null || row.updatedAt > row.lastSeenAt,
-        latestRun:
-          row.runId && row.runStatus
-            ? { id: row.runId, status: row.runStatus, errorCode: row.errorCode }
-            : null,
-      }));
+      return rows.map(summary);
+    },
+    async find(ownerId: string, id: string) {
+      const [row] = await summaries().where(
+        and(eq(sessions.id, id), eq(sessions.ownerId, ownerId)),
+      );
+      return row ? summary(row) : null;
     },
     async create({
       messages,

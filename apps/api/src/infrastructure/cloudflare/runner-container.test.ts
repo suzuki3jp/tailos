@@ -729,6 +729,7 @@ test.for([{ oversized: false }, { oversized: true }])(
           ModelEgress: egress,
           BrowserRunEgress: egress,
           DevServerIngress: egress,
+          InspectionMcpEgress: egress,
         },
       } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
       {
@@ -773,6 +774,7 @@ test.for([{ oversized: false }, { oversized: true }])(
         // The Agent's browser and dev servers, over plain HTTP.
         "browser.tailos.internal",
         "*.dev.tailos.internal",
+        "mcp.tailos.internal",
         "start",
       ]);
       // The egress Workers ask the Session for its current Run.
@@ -842,6 +844,78 @@ test("hands the Run's GitHub token only to its own unexpired grant", async () =>
   expect(await runner.githubToken(runId)).toBeNull();
   memory.delete("repositoryGrant");
   expect(await runner.githubToken(runId)).toBeNull();
+});
+
+test("the Agent works only while the Runner says so, before the Run's deadline", async () => {
+  const runId = crypto.randomUUID();
+  const memory = new Map<string, unknown>([["runnerKey", "k".repeat(64)]]);
+  const container = {
+    running: true,
+    getTcpPort: () => ({ fetch: ask }),
+  };
+  // The Runner's answer for the job it was given last.
+  const job = { runId: crypto.randomUUID(), working: false };
+  const ask = vi.fn(async (url: string, _init?: RequestInit) =>
+    url === `http://runner/job/${job.runId}/agent`
+      ? Response.json({ working: job.working })
+      : new Response(null, { status: 404 }),
+  );
+  const runner = new RunnerContainer(
+    {
+      storage: memoryStorage(memory),
+      container,
+    } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
+    {} as ConstructorParameters<typeof RunnerContainer>[1],
+  );
+  const lease = {
+    runId,
+    engine: "codex",
+    connectionId: "codex/connection",
+    connectionVersion: "version",
+    expiresAt: Date.now() + 60_000,
+    lastRefreshAt: 0,
+  };
+  expect(await runner.agentWorking()).toBe(false);
+  // The next Run is current, but a container that waited still holds only
+  // what the last Turn left: first without a lease, then without the job.
+  await runner.schedule(runId, "session");
+  expect(await runner.agentWorking()).toBe(false);
+  memory.set("refreshLease", { ...lease, runId: crypto.randomUUID() });
+  expect(await runner.agentWorking()).toBe(false);
+  expect(ask).not.toHaveBeenCalled();
+  memory.set("refreshLease", lease);
+  expect(await runner.agentWorking()).toBe(false);
+  // The Runner has the job, and prepares its work tree.
+  job.runId = runId;
+  expect(await runner.agentWorking()).toBe(false);
+  job.working = true;
+  expect(await runner.agentWorking()).toBe(true);
+  expect(ask.mock.lastCall![1]?.headers).toEqual({
+    Authorization: `Bearer ${"k".repeat(64)}`,
+  });
+  // The Agent ended, and no poll has noticed it yet.
+  job.working = false;
+  expect(memory.has("agentEgressClosed")).toBe(false);
+  expect(await runner.agentWorking()).toBe(false);
+
+  // Nothing is assumed when the Runner cannot say, or says it too late.
+  job.working = true;
+  ask.mockRejectedValueOnce(new Error("Runner unreachable"));
+  expect(await runner.agentWorking()).toBe(false);
+  ask.mockResolvedValueOnce(new Response(null, { status: 500 }));
+  expect(await runner.agentWorking()).toBe(false);
+  ask.mockResolvedValueOnce(Response.json({}));
+  expect(await runner.agentWorking()).toBe(false);
+  memory.set("refreshLease", { ...lease, expiresAt: Date.now() - 1 });
+  expect(await runner.agentWorking()).toBe(false);
+  memory.set("refreshLease", lease);
+  memory.set("agentEgressClosed", true);
+  expect(await runner.agentWorking()).toBe(false);
+  memory.delete("agentEgressClosed");
+  container.running = false;
+  expect(await runner.agentWorking()).toBe(false);
+  container.running = true;
+  expect(await runner.agentWorking()).toBe(true);
 });
 
 /** A bucket that keeps objects as text, for the saved work of a Session. */
@@ -995,6 +1069,7 @@ test.for([
           ModelEgress: () => ({}),
           BrowserRunEgress: () => ({}),
           DevServerIngress: () => ({}),
+          InspectionMcpEgress: () => ({}),
         },
       } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
       {
@@ -1356,6 +1431,7 @@ test("registers the intercepts again when a snapshot is not used after all", asy
         ModelEgress: () => ({}),
         BrowserRunEgress: () => ({}),
         DevServerIngress: () => ({}),
+        InspectionMcpEgress: () => ({}),
       },
     } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
     {} as ConstructorParameters<typeof RunnerContainer>[1],
@@ -1371,6 +1447,7 @@ test("registers the intercepts again when a snapshot is not used after all", asy
     "intercept api.anthropic.com",
     "intercept browser.tailos.internal",
     "intercept *.dev.tailos.internal",
+    "intercept mcp.tailos.internal",
   ];
   expect(order).toStrictEqual([
     ...intercepts,
@@ -1393,6 +1470,7 @@ test.for([
       "intercept api.anthropic.com",
       "intercept browser.tailos.internal",
       "intercept *.dev.tailos.internal",
+      "intercept mcp.tailos.internal",
       "start image",
     ],
   },
@@ -1412,6 +1490,7 @@ test.for([
           ModelEgress: () => ({}),
           BrowserRunEgress: () => ({}),
           DevServerIngress: () => ({}),
+          InspectionMcpEgress: () => ({}),
         },
       } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
       {} as ConstructorParameters<typeof RunnerContainer>[1],

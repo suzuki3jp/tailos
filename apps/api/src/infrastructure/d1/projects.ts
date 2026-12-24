@@ -331,12 +331,12 @@ export function d1Projects(db: D1Database): ProjectStore {
         mutationError(error);
       }
     },
-    async history(ownerId, before) {
+    async history(ownerId, before, limit = 50) {
       const { results } = await db
         .prepare(
-          `SELECT c.* FROM project_changes c JOIN projects p ON p.id = c.project_id WHERE p.owner_id = ? AND c.id < ? ORDER BY c.id DESC LIMIT 51`,
+          `SELECT c.* FROM project_changes c JOIN projects p ON p.id = c.project_id WHERE p.owner_id = ? AND c.id < ? ORDER BY c.id DESC LIMIT ?`,
         )
-        .bind(ownerId, before ?? Number.MAX_SAFE_INTEGER)
+        .bind(ownerId, before ?? Number.MAX_SAFE_INTEGER, limit + 1)
         .all<{
           id: number;
           project_id: string;
@@ -346,7 +346,7 @@ export function d1Projects(db: D1Database): ProjectStore {
           before_config: string | null;
           after_config: string | null;
         }>();
-      const changes = results.slice(0, 50).map((r) => ({
+      const changes = results.slice(0, limit).map((r) => ({
         id: r.id,
         projectId: r.project_id,
         operation: r.operation,
@@ -357,7 +357,8 @@ export function d1Projects(db: D1Database): ProjectStore {
       }));
       return {
         changes,
-        nextCursor: results.length > 50 ? (changes.at(-1)?.id ?? null) : null,
+        nextCursor:
+          results.length > limit ? (changes.at(-1)?.id ?? null) : null,
       };
     },
   };

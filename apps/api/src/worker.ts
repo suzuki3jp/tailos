@@ -15,6 +15,7 @@ import { expireTimeline } from "@/infrastructure/d1/timeline.ts";
 import { runStarter } from "@/infrastructure/cloudflare/run-start.ts";
 import { startScheduledRoutines } from "@/bootstrap/scheduled-routines.ts";
 
+export { InspectionMcpEgress } from "@/bootstrap/inspection-egress.ts";
 export {
   BrowserRunEgress,
   DevServerIngress,

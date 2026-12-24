@@ -60,6 +60,7 @@ export type ProjectStore = {
   history(
     ownerId: string,
     before?: number,
+    limit?: number,
   ): Promise<{ changes: ProjectChange[]; nextCursor: number | null }>;
 };
 export type ProjectRepositories = {

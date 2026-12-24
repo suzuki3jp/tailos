@@ -43,6 +43,7 @@ import {
   withDiagnosticSpan,
 } from "@/diagnostic-operations.ts";
 import { browserMcpServer, browserServerName } from "@/browser-mcp.ts";
+import { inspectionMcpServer, inspectionServerName } from "@/inspection-mcp.ts";
 
 type ClaudeJob = Extract<RepositoryJob, { engine: "claude" }>;
 type GitHubRead = (input: unknown) => ReturnType<typeof readGitHubTool>;
@@ -64,6 +65,7 @@ const githubToolLocalName = "github_get";
 // The names Claude Code gives the tools of an SDK MCP server.
 const githubToolName = `mcp__${tailosServerName}__${githubToolLocalName}`;
 const browserToolNames = `mcp__${browserServerName}__*`;
+const inspectionToolNames = `mcp__${inspectionServerName}__*`;
 
 // The SDK ships Claude Code as a platform-specific binary, so the image
 // installs it next to the bundle and the bundle loads it only for Claude jobs.
@@ -503,7 +505,12 @@ async function runTurns(
         ...(first
           ? {
               tools,
-              allowedTools: [...tools, ...tailosToolNames, browserToolNames],
+              allowedTools: [
+                ...tools,
+                ...tailosToolNames,
+                browserToolNames,
+                inspectionToolNames,
+              ],
               skills: "all",
               mcpServers: {
                 ...(tailosToolNames.length && {
@@ -512,6 +519,7 @@ async function runTurns(
                 [browserServerName]: browserMcpServer(
                   join(environment, "browser"),
                 ),
+                [inspectionServerName]: inspectionMcpServer,
               },
             }
           : // Revisions may only summarize the existing answer.

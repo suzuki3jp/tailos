@@ -295,6 +295,9 @@ process.exit(1);`,
       `mcp_servers.playwright.command=${JSON.stringify(process.execPath)}`,
       `mcp_servers.playwright.args=${JSON.stringify(["/app/browser-mcp.cjs", join(environment, "browser")])}`,
       'mcp_servers.playwright.default_tools_approval_mode="approve"',
+      // Tailos data, which needs no key here.
+      'mcp_servers.tailos_inspect.url="http://mcp.tailos.internal/mcp"',
+      'mcp_servers.tailos_inspect.default_tools_approval_mode="approve"',
     ]),
   );
   expect(shellEnvironment.TMPDIR).toBe(join(environment, "tmp"));
@@ -319,7 +322,7 @@ process.exit(1);`,
   });
 });
 
-test("gives the browser to a Turn without a repository", async (t) => {
+test("gives the browser and Tailos data to a Turn without a repository", async (t) => {
   const fixture = await mkdtemp(join(tmpdir(), "tailos-launch-test-"));
   t.onTestFinished(() => rm(fixture, { recursive: true, force: true }));
   t.onTestFinished(() => {
@@ -349,6 +352,9 @@ process.exit(1);`,
   // Outside the work tree, and removed with the Turn.
   expect(args).toContain(
     `mcp_servers.playwright.args=${JSON.stringify(["/app/browser-mcp.cjs", join(dirname(home), "browser")])}`,
+  );
+  expect(args).toContain(
+    'mcp_servers.tailos_inspect.url="http://mcp.tailos.internal/mcp"',
   );
 });
 

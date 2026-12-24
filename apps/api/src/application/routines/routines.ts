@@ -112,6 +112,8 @@ export type RoutineChange = {
 };
 export type RoutineStore = {
   list(ownerId: string, projectId: string): Promise<Routine[] | null>;
+  /** One Routine, also after it was deleted: earlier Runs still name it. */
+  find(ownerId: string, id: string): Promise<Routine | null>;
   save(
     ownerId: string,
     projectId: string,
@@ -128,6 +130,7 @@ export type RoutineStore = {
     ownerId: string,
     projectId: string,
     before?: number,
+    limit?: number,
   ): Promise<{ changes: RoutineChange[]; nextCursor: number | null } | null>;
   candidates(projectId: string): Promise<Routine[]>;
 };

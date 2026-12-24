@@ -100,14 +100,12 @@ export type RunReads = {
     after: number,
     limit: number,
   ): Promise<{ items: TimelineItem[]; next: number | null } | null>;
+  /** One side of an item; the other is not read. */
   logItem(
     ownerId: string,
     itemId: string,
-  ): Promise<{
-    input: string | null;
-    output: string | null;
-    expired: boolean;
-  } | null>;
+    side: "input" | "output",
+  ): Promise<StoredText | { state: "not_recorded" } | null>;
   artifact(
     ownerId: string,
     runId: string,

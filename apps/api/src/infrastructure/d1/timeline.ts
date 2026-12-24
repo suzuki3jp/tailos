@@ -16,7 +16,10 @@ import {
   timelineObservation,
   type TimelineReader,
 } from "@/application/sessions/timeline.ts";
-import type { RunReads } from "@/application/inspection/inspection.ts";
+import type {
+  RunReads,
+  StoredText,
+} from "@/application/inspection/inspection.ts";
 import type { RunArtifactsBucket } from "@/bindings.ts";
 
 export function timelineNotification(db: D1Database, runId: string) {
@@ -181,6 +184,36 @@ export function readTimelineSnapshot(row: {
   };
 }
 
+/** The text of an item's input or output, from the batch that recorded it. */
+async function itemBody(
+  db: D1Database,
+  bucket: RunArtifactsBucket | undefined,
+  sessionId: string,
+  artifactId: string | null,
+  eventId: string | null,
+): Promise<StoredText | { state: "not_recorded" }> {
+  if (!artifactId || !eventId) return { state: "not_recorded" };
+  const artifact = await db
+    .prepare(`SELECT a.object_key AS objectKey FROM diagnostic_artifacts a JOIN diagnostic_traces t ON t.id = a.trace_id
+      WHERE a.id = ? AND t.session_id = ? AND a.expires_at > ?`)
+    .bind(artifactId, sessionId, Date.now())
+    .first<{ objectKey: string }>();
+  if (!artifact) return { state: "expired" };
+  const object = await bucket?.get(artifact.objectKey);
+  if (!object) return { state: "unavailable" };
+  const content = await object.text();
+  let batch: DiagnosticBatch;
+  try {
+    batch = v.parse(DiagnosticBatch, JSON.parse(content));
+  } catch {
+    return { state: "unreadable" };
+  }
+  const text = batch.records.find((record) => record.eventId === eventId)?.body;
+  return text === undefined
+    ? { state: "not_recorded" }
+    : { state: "available", text };
+}
+
 export function d1Timeline(
   db: D1Database,
   bucket?: RunArtifactsBucket,
@@ -314,30 +347,20 @@ export function d1Timeline(
       if (!row) return null;
       if (row.bodyExpiresAt <= now)
         return { input: null, output: null, expired: true };
-      const cache = new Map<string, DiagnosticBatch>();
-      async function body(artifactId: string | null, eventId: string | null) {
-        if (!artifactId || !eventId) return null;
-        if (!bucket) throw new Error("Timeline storage unavailable");
-        let batch = cache.get(artifactId);
-        if (!batch) {
-          const artifact = await db
-            .prepare(`SELECT a.object_key AS objectKey FROM diagnostic_artifacts a JOIN diagnostic_traces t ON t.id = a.trace_id
-            WHERE a.id = ? AND t.session_id = ? AND a.expires_at > ?`)
-            .bind(artifactId, sessionId, now)
-            .first<{ objectKey: string }>();
-          if (!artifact) return null;
-          const object = await bucket.get(artifact.objectKey);
-          if (!object) throw new Error("Timeline output unavailable");
-          batch = v.parse(DiagnosticBatch, JSON.parse(await object.text()));
-          cache.set(artifactId, batch);
-        }
-        return (
-          batch.records.find((record) => record.eventId === eventId)?.body ??
-          null
-        );
-      }
-      const input = await body(row.inputArtifact, row.inputEvent);
-      const output = await body(row.outputArtifact, row.outputEvent);
+      const text = async (
+        artifactId: string | null,
+        eventId: string | null,
+      ) => {
+        const body = await itemBody(db, bucket, sessionId, artifactId, eventId);
+        if (body.state === "available") return body.text;
+        if (body.state === "unavailable" || body.state === "unreadable")
+          throw new Error("Timeline output unavailable");
+        return null;
+      };
+      const [input, output] = await Promise.all([
+        text(row.inputArtifact, row.inputEvent),
+        text(row.outputArtifact, row.outputEvent),
+      ]);
       return { input, output, expired: false };
     },
   };
@@ -377,16 +400,29 @@ export function d1RunLog(
             : null,
       };
     },
-    async logItem(ownerId, itemId) {
+    async logItem(ownerId, itemId, side) {
+      const now = Date.now();
       const item = await db
         .prepare(
-          `SELECT i.session_id AS sessionId FROM session_activity_items i JOIN sessions s ON s.id = i.session_id WHERE i.id = ? AND s.owner_id = ?`,
+          `SELECT i.session_id AS sessionId, i.${side}_artifact AS artifactId, i.${side}_event AS eventId, i.body_expires_at AS bodyExpiresAt
+          FROM session_activity_items i JOIN sessions s ON s.id = i.session_id WHERE i.id = ? AND s.owner_id = ? AND i.expires_at > ?`,
         )
-        .bind(itemId, ownerId)
-        .first<{ sessionId: string }>();
-      return item
-        ? d1Timeline(db, bucket).output(item.sessionId, itemId)
-        : null;
+        .bind(itemId, ownerId, now)
+        .first<{
+          sessionId: string;
+          artifactId: string | null;
+          eventId: string | null;
+          bodyExpiresAt: number;
+        }>();
+      if (!item) return null;
+      if (item.bodyExpiresAt <= now) return { state: "expired" };
+      return itemBody(
+        db,
+        bucket,
+        item.sessionId,
+        item.artifactId,
+        item.eventId,
+      );
     },
   };
 }

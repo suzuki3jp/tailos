@@ -143,13 +143,8 @@ export function runTools(inspection: Inspection) {
       ...textPart,
     },
     async ({ itemId, part: side, ...range }) => {
-      const item = await store.runs.logItem(ownerId, itemId);
-      if (!item) return null;
-      if (item.expired) return { state: "expired" };
-      const text = item[side];
-      return text === null
-        ? { state: "not_recorded" }
-        : storedPart({ state: "available", text }, range);
+      const stored = await store.runs.logItem(ownerId, itemId, side);
+      return stored?.state === "available" ? storedPart(stored, range) : stored;
     },
   );
   readTool(

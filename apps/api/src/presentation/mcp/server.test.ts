@@ -349,6 +349,59 @@ test("reads what a Run did in order, with the full output and how complete the r
   ).toEqual({ state: "expired" });
 });
 
+test("reads one side of a log item when the file of the other is missing or damaged", async (t) => {
+  const { env, own, call } = await setup(t);
+  const add = async (side: "input" | "output") => {
+    const artifactId = crypto.randomUUID();
+    const eventId = crypto.randomUUID();
+    const key = `diagnostics/${artifactId}`;
+    await env.RUN_ARTIFACTS.put(
+      key,
+      JSON.stringify({
+        version: 1,
+        batchId: artifactId,
+        producerId: crypto.randomUUID(),
+        records: [
+          {
+            eventId,
+            spanId: "command",
+            seq: 1,
+            at: 1000,
+            name: "output",
+            attributes: {},
+            body: `the ${side}`,
+          },
+        ],
+      }),
+    );
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO diagnostic_artifacts (id, trace_id, span_id, object_key, digest, bytes, expires_at) VALUES (?, ?, 'command', ?, 'digest', 10, ?)",
+      ).bind(artifactId, own.traceId, key, Date.now() + 60_000),
+      env.DB.prepare(
+        `UPDATE session_activity_items SET ${side}_artifact = ?, ${side}_event = ? WHERE id = ?`,
+      ).bind(artifactId, eventId, own.itemId),
+    ]);
+    return key;
+  };
+  const keys = { input: await add("input"), output: await add("output") };
+  const read = (part: string) =>
+    call("read_run_log_item", { itemId: own.itemId, part });
+  for (const [broken, intact] of [
+    ["input", "output"],
+    ["output", "input"],
+  ] as const) {
+    const saved = await (await env.RUN_ARTIFACTS.get(keys[broken]))!.text();
+    await env.RUN_ARTIFACTS.put(keys[broken], "corrupt");
+    expect(await read(broken)).toEqual({ state: "unreadable" });
+    expect(await read(intact)).toMatchObject({ text: `the ${intact}` });
+    await env.RUN_ARTIFACTS.delete(keys[broken]);
+    expect(await read(broken)).toEqual({ state: "unavailable" });
+    expect(await read(intact)).toMatchObject({ text: `the ${intact}` });
+    await env.RUN_ARTIFACTS.put(keys[broken], saved);
+  }
+});
+
 test("pages events past the diagnostics reader's page size, and traces of a delivery", async (t) => {
   const { env, own, call } = await setup(t);
   await env.DB.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 120)

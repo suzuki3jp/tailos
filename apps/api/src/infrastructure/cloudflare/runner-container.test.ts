@@ -413,6 +413,7 @@ test("a failed container cleanup preserves the runner health result", async (t) 
     warn.mockRestore();
   });
   const ctx = {
+    storage: memoryStorage(new Map()),
     container: {
       images: { runner: "runner-image" },
       start() {},
@@ -707,7 +708,10 @@ test.for([{ oversized: false }, { oversized: true }])(
     t.onTestFinished(() => {
       vi.restoreAllMocks();
     });
-    const runner = new RunnerContainer(
+    class ImmediateRunner extends RunnerContainer {
+      protected override idleMs = 0;
+    }
+    const runner = new ImmediateRunner(
       {
         storage: memoryStorage(memory),
         container: {
@@ -1101,7 +1105,7 @@ test.for([
     expect(requests).toStrictEqual(["PUT /continuity", "POST /job"]);
     await runner.alarm();
 
-    expect(destroy).toHaveBeenCalledOnce();
+    expect(destroy).not.toHaveBeenCalled();
     const savedKey = `sessions/v1/${sessionId}/continuity/${runId}`;
     expect(objects.get(savedKey)).toBe("next work");
     // The new snapshot holds the saved work, for the image it was taken from.
@@ -1223,10 +1227,7 @@ test("keeps a saved Session's container waiting for its next Turn, then ends it"
   ]);
   const setAlarm = vi.fn(async (_at: number) => {});
   const destroy = vi.fn(async () => {});
-  class WaitingRunner extends RunnerContainer {
-    protected override idleMs = 60_000;
-  }
-  const runner = new WaitingRunner(
+  const runner = new RunnerContainer(
     {
       storage: memoryStorage(memory, setAlarm),
       container: {
@@ -1245,10 +1246,12 @@ test("keeps a saved Session's container waiting for its next Turn, then ends it"
       RUN_ARTIFACTS: memoryBucket(new Map()),
     } as unknown as ConstructorParameters<typeof RunnerContainer>[1],
   );
+  const before = Date.now();
   await runner.alarm();
   expect(destroy).not.toHaveBeenCalled();
   const idleUntil = memory.get("idleUntil") as number;
-  expect(idleUntil).toBeGreaterThan(Date.now());
+  expect(idleUntil).toBeGreaterThanOrEqual(before + 180_000);
+  expect(idleUntil).toBeLessThanOrEqual(Date.now() + 180_000);
   expect(setAlarm).toHaveBeenLastCalledWith(idleUntil);
 
   // Without a next Turn in time, the container goes.

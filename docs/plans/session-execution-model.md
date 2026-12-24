@@ -8,7 +8,7 @@
 | --- | --- |
 | [実行モデル](../pdr/records/PDR-20261123-execution-model.md) | Trigger・Routine・Session・Turn・Connector に分ける。出力は Connector、作業中のメッセージは順番待ち |
 | [Session 単位の隔離の境界](../pdr/records/PDR-20261123-repository-settings-session-boundary.md) | 隔離の境界を Session のコンテナとファイルシステムにする（PDR-20261114-009 の後継） |
-| [作業の引き継ぎ](../pdr/records/PDR-20261123-session-continuity.md) | Session の Durable Object がコンテナを持つ。スナップショットで速く戻し、正本は R2。待機時間は定数で既定 0 |
+| [作業の引き継ぎ](../pdr/records/PDR-20261224-session-continuity-idle.md) | Session の Durable Object がコンテナを持つ。スナップショットで速く戻し、正本は R2。待機時間は定数で既定 3 分 |
 | [公開ツール](../pdr/records/PDR-20261124-publication-base.md) | Agent が公開ツールを呼び、API が検査して署名付きコミットと PR を作る。Session が同時に開く PR は 1 つ。マージ後は未公開の作業を既定ブランチの最新に載せ直す。PR の base は公開ツールで指定する（PDR-20261124-publication-tool の後継） |
 | [git と gh での公開](../pdr/records/PDR-20261128-agent-git-publication.md) | 段階 5〜5c の公開ツールをやめ、ブランチ・コミット・PR を Agent が git と gh で直接扱う。Session ごとに PR を 1 つとする制限とマージ後の載せ直しをなくす（PDR-20261124-publication-base の後継、suzuki3jp/tailos#158） |
 | [計画会話の Routine](../pdr/records/PDR-20261125-planning-tables-dropped.md) | `@tailos plan` を Issue コメントで起動する読み取り専用の Routine にする。会話は Session の引き継ぎで続け、返信は Agent が gh で行い、状態コメントはアプリが続ける（PDR-20261113-012 の後継） |
@@ -82,9 +82,9 @@ Session 画面からの送信（suzuki3jp/tailos#124）は段階 7 として 6 �
 ## 4b. スナップショットでの高速な復元
 
 - 作業ツリーと git メタデータをコンテナ内の固定の場所（`TAILOS_WORK_DIR=/work` の `repo` と `git`）に置き、Turn の後も消さない。`CODEX_HOME` は今どおり Turn ごとに作り直し、会話は R2 の保存から戻す。
-- Turn の保存の後に `snapshotContainer()` を取り、ID と作成時のイメージを R2 の保存の記録と組にして Durable Object に置く。次の Turn はイメージが今と同じならスナップショットから起動し、復元後の `inspect()` でもイメージを確かめる。使えなければイメージから起動する。
+- Turn の保存の後に `snapshotContainer()` を取り、ID と作成時のイメージを R2 の保存の記録と組にして Durable Object に置く。再起動時はイメージが今と同じならスナップショットから起動し、復元後の `inspect()` でもイメージを確かめる。使えなければイメージから起動する。
 - R2 の保存は毎回 Runner に渡す。Runner は、その場の作業ツリーが保存とまったく同じ（基準のコミット、HEAD、ファイル、git の設定）ときだけそのまま使い、違えば R2 から戻す。git の設定を信頼する基準（ハッシュ）は R2 の保存に入れて Session 側に持つ。
-- 待機時間は `sessionIdleMs`（既定 0）で決める。0 より大きいと、Turn の後にコンテナを破棄せずに待たせ、次の Turn が同じコンテナで続く。待機中のコンテナを使う後の Turn のために、横取りの Worker は Session の今の Run の認証情報を問い合わせる。
+- 待機時間は `sessionIdleMs`（既定 3 分）で決める。0 より大きいと、Turn の後にコンテナを破棄せずに待たせ、次の Turn が同じコンテナで続く。待機中のコンテナを使う後の Turn のために、横取りの Worker は Session の今の Run の認証情報を問い合わせる。
 - 本物の Codex CLI（`@openai/codex` を Runner の devDependency にする）で、別のプロセス・別の作業ディレクトリから rollout だけで thread を再開できることを確かめるテストを追加する。
 
 完了条件: 同じイメージの間はスナップショットから戻り、イメージを更新した後は R2 から戻る。その場の作業ツリーは git の設定が変わっていれば使わない。

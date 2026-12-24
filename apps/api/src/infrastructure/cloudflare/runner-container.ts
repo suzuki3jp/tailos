@@ -163,7 +163,7 @@ type ContainerSnapshotRecord = { id: string; image: string };
  * How long a container waits for the Session's next Turn before it is
  * destroyed. At 0 it never waits: the next Turn restores its snapshot.
  */
-export const sessionIdleMs = 0;
+export const sessionIdleMs = 3 * 60_000;
 const idleUntilStorage = "idleUntil";
 const continuityStorage = "continuity";
 /** The Run whose work is saved when it ends, and the base it works on. */

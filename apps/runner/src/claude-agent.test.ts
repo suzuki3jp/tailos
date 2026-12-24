@@ -173,7 +173,8 @@ test("runs an implementation turn inside the workspace with only the Run's crede
   expect(options.resume).toBeUndefined();
   const env = options.env!;
   expect(env.CLAUDE_CODE_OAUTH_TOKEN).toBe(token);
-  expect(env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBe("1");
+  // Otherwise Claude Code needs bubblewrap, which the image does not have.
+  expect(env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBe("0");
   expect(env.CLAUDE_CONFIG_DIR).not.toContain(cwd);
   const environment = dirname(env.HOME!);
   expect(env).toMatchObject({

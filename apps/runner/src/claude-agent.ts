@@ -410,8 +410,10 @@ async function runTurns(
     // Holds this Run's conversation only: no user settings exist in it.
     CLAUDE_CONFIG_DIR: configDirectory,
     CLAUDE_CODE_OAUTH_TOKEN: job.access.token,
-    // Keep the token out of the commands the Agent runs.
-    CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
+    // Scrubbing also isolates commands with bubblewrap: Claude Code does not
+    // start without it, and the image has none, since the container is the
+    // only isolation. The token above is a placeholder, so commands may see it.
+    CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "0",
     // Report a known startup failure as a result message, not only on stderr.
     CLAUDE_CODE_STARTUP_FAILURE_RESULTS: "1",
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",

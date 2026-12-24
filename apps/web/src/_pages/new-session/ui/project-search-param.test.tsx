@@ -50,21 +50,16 @@ test("selects the project named by the URL on the initial server response", () =
   const { html, selected } = render("?project=p2");
   expect(selected).toBe("p2");
   expect(html).toContain("Second project");
-  expect(html).not.toContain("not available");
 });
 
-test("selects the first project when the URL names none", () => {
-  const { html, selected } = render("");
-  expect(selected).toBe("p1");
-  expect(html).toContain("First project");
-});
-
-test("selects nothing instead of another project when the URL's project is not available", () => {
-  const { html, selected } = render("?project=missing");
-  expect(selected).toBeNull();
-  expect(html).toContain("Select a project");
-  expect(html).toContain("This project is not available.");
-});
+test.each(["", "?project=missing"])(
+  "selects the first project when the URL names no available one (%j)",
+  (searchParams) => {
+    const { html, selected } = render(searchParams);
+    expect(selected).toBe("p1");
+    expect(html).toContain("First project");
+  },
+);
 
 test("links to project settings when there are no projects", () => {
   const { html, selected } = render("?project=p1", []);

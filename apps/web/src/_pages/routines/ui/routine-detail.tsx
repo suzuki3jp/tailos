@@ -1,10 +1,10 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { IconBrandGithub, IconClock } from "@tabler/icons-react";
-import { scheduleLabel, type Routine } from "@/entities/routine";
-import { pageRoutinesQueryOptions } from "../api/routines";
+import { routinesKey, scheduleLabel, type Routine } from "@/entities/routine";
+import { pageRoutinesQueryOptions, setRoutineEnabled } from "../api/routines";
 import { SessionRow } from "@/entities/session";
 import { projectsQueryOptions } from "@/features/select-project";
 import { RequestState } from "@/widgets/request-state";
@@ -115,6 +115,18 @@ export function RoutineDetail({ projectId, routineId }: Props) {
   const routines = useQuery(pageRoutinesQueryOptions(projectId));
   const projects = useQuery(projectsQueryOptions());
   const [editing, setEditing] = useState(false);
+  const client = useQueryClient();
+  const toggle = useMutation({
+    mutationFn: ({
+      routine,
+      enabled,
+    }: {
+      routine: Routine;
+      enabled: boolean;
+    }) => setRoutineEnabled(projectId, routine, enabled),
+    onSuccess: () =>
+      client.invalidateQueries({ queryKey: routinesKey(projectId) }),
+  });
   if (routines.isPending)
     return (
       <p role="status" className="text-caption text-muted-foreground">
@@ -147,16 +159,37 @@ export function RoutineDetail({ projectId, routineId }: Props) {
         <h1 className="min-w-0 truncate text-page-title font-semibold text-foreground">
           {routine.name}
         </h1>
-        <div className="flex shrink-0 flex-wrap items-center gap-3">
-          <Switch isSelected={routine.enabled} isReadOnly>
-            Enabled
-          </Switch>
-          <div className="flex items-center gap-1.5">
-            <Button onPress={() => setEditing(true)}>Edit</Button>
-            <Button variant="destructive" isDisabled>
-              Delete
-            </Button>
+        <div className="flex flex-col gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-3">
+            <Switch
+              isSelected={routine.enabled}
+              isDisabled={toggle.isPending}
+              onChange={(enabled) => toggle.mutate({ routine, enabled })}
+            >
+              Enabled
+            </Switch>
+            <div className="flex items-center gap-1.5">
+              <Button
+                isDisabled={toggle.isPending}
+                onPress={() => setEditing(true)}
+              >
+                Edit
+              </Button>
+              <Button variant="destructive" isDisabled>
+                Delete
+              </Button>
+            </div>
           </div>
+          {toggle.isPending && (
+            <p role="status" className="text-caption text-muted-foreground">
+              Saving…
+            </p>
+          )}
+          {toggle.isError && (
+            <p role="alert" className="max-w-80 text-caption text-destructive">
+              {toggle.error.message}
+            </p>
+          )}
         </div>
       </header>
       <EditRoutineModal

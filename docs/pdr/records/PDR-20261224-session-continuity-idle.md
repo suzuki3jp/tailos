@@ -15,7 +15,7 @@ paths:
   - docs/plans/session-execution-model.md
 symbols: [RunnerContainer, snapshotContainer, containerSnapshot, encodeSavedWork, decodeSavedWork]
 supersedes: [PDR-20261128-session-continuity-branches]
-decided_by: requester
+decided_by: suzuki3jp
 ---
 
 # Turn の作業を保存した後、同じ Session の次の Turn を 3 分間待つ
@@ -40,7 +40,9 @@ PoC（2026-11-22、本番の Cloudflare で計測）で次を確かめた。
 - Claude Code 2.1.319（Agent SDK 0.3.319）は、別の `CLAUDE_CONFIG_DIR` に置き直したセッションの記録から `resume` で再開でき、前の依頼と返答がモデルへの要求に含まれる（2026-11-26、ローカルで確認）。記録が見つからないときは「No conversation found」の結果で終わる。
 - イメージを更新した後に古いスナップショットを復元すると、エラーにならず古いイメージのまま起動した。
 
-短い間隔で続く Turn では、稼働中のコンテナを再利用すると起動と復元を省ける。一方、standard-3 の待機には 1 Session あたり約 $0.076/時かかる。待機費用を抑えるため、次の Turn を待つ時間を 3 分に区切る。
+前の判断では、PoC で復元から応答まで 1 秒未満だったため、待機費用をかけずに毎回復元する方針を採った。今回は、同じ Session で Turn が短い間隔で続く場合にコンテナを再利用できるよう、依頼で指定された 3 分間を待機時間とする。3 分という値は運用上の設定であり、新たな性能計測や Turn 間隔の分布から最適な時間を求めたものではない。
+
+再利用で省けるのは次の Turn のコンテナ起動と復元だけである。待機に入る前の R2 への保存とスナップショット作成（PoC で約 6 秒）は毎回行う。前の判断で用いた standard-3 の待機単価（1 Session あたり約 $0.076/時）で計算すると、1 Turn の後に 3 分間待機した場合の費用は約 $0.0038（$0.076 × 3/60）となる。
 
 スナップショットは公開ベータで、削除できず、イメージに縛られ、30 日で消える。これだけに頼ると Runner の更新や期限切れで作業を失うので、正本は R2 に置く。イメージが違うスナップショットを黙って使うと古い Runner で動くので、digest を比べる。
 

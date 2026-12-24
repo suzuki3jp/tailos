@@ -1,1 +1,6 @@
-export { PageShell, ProjectPageShell, PageContent } from "./ui/page-shell";
+export {
+  PageShell,
+  ProjectPageShell,
+  SelectedProjectPageShell,
+  PageContent,
+} from "./ui/page-shell";

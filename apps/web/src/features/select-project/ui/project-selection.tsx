@@ -11,13 +11,37 @@ const ProjectContext = createContext<{
   retry: () => void;
 } | null>(null);
 
+/** Keeps the selection while the page is open. */
 export function ProjectSelectionProvider({
   children,
 }: {
   children: ReactNode;
 }) {
-  const query = useQuery(projectsQueryOptions());
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  return (
+    <ControlledProjectSelectionProvider
+      selectedId={selectedId}
+      onSelectedIdChange={setSelectedId}
+    >
+      {children}
+    </ControlledProjectSelectionProvider>
+  );
+}
+
+/**
+ * Takes the selection from its owner, such as the URL. Without an ID, or with
+ * one outside the list, the first Project is selected.
+ */
+export function ControlledProjectSelectionProvider({
+  children,
+  selectedId,
+  onSelectedIdChange,
+}: {
+  children: ReactNode;
+  selectedId: string | null;
+  onSelectedIdChange: (id: string | null) => void;
+}) {
+  const query = useQuery(projectsQueryOptions());
   const projects = query.isError ? [] : (query.data ?? []);
   const selection = {
     projects,
@@ -25,7 +49,7 @@ export function ProjectSelectionProvider({
       projects.find((project) => project.id === selectedId)?.id ??
       projects[0]?.id ??
       null,
-    onValueChange: setSelectedId,
+    onValueChange: onSelectedIdChange,
     disabled: query.isError || projects.length === 0,
   };
   return (

@@ -41,7 +41,8 @@ function failureMessage(error: unknown) {
   return "The loop couldn’t start. Try again.";
 }
 
-export function HomeComposer() {
+/** Starts a Session in the selected Project, then opens it. */
+export function StartSessionComposer() {
   const router = useRouter();
   const [message, setMessage] = useState("");
   const queryClient = useQueryClient();

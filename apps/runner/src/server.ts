@@ -35,6 +35,8 @@ type CurrentJob = {
   input: RunnerJob;
   state: RunnerStatus;
   key: Buffer;
+  /** From when the Agent starts until it ends, not while its work is saved. */
+  agentWorking?: boolean;
   saved?: SavedWorkState;
 };
 
@@ -116,6 +118,20 @@ function workspaceContinuity(
     }),
     saved(result) {
       job.saved = savedWorkState(result);
+    },
+  };
+}
+
+/** The Agent, which marks the job while it works. */
+function observedAgent(job: CurrentJob, agent: AgentAdapter): AgentAdapter {
+  return {
+    async run(...args) {
+      job.agentWorking = true;
+      try {
+        return await agent.run(...args);
+      } finally {
+        job.agentWorking = false;
+      }
     },
   };
 }
@@ -278,7 +294,7 @@ export function createRunnerServer(
           };
           void execute(
             current,
-            agents[parsed.output.engine],
+            observedAgent(current, agents[parsed.output.engine]),
             requestId,
             previous,
           );
@@ -324,6 +340,18 @@ export function createRunnerServer(
           return;
         }
         json(response, 200, current.state);
+        return;
+      }
+      if (
+        request.method === "GET" &&
+        current &&
+        request.url === `/job/${current.input.runId}/agent`
+      ) {
+        if (!sameKey(controlKey(request), current.key)) {
+          json(response, 401, { error: "unauthorized" });
+          return;
+        }
+        json(response, 200, { working: current.agentWorking === true });
         return;
       }
       const devServer = devServerTarget(request.url);

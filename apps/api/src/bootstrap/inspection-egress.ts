@@ -25,12 +25,15 @@ export async function inspectFromTurn(
   // Interception matches the host only.
   if (request.url !== inspectionMcpUrl)
     return refused(404, `Tailos serves only ${inspectionMcpUrl} here.`);
-  const active = await env.RUNNER?.getByName(sessionId)
-    .turnActive()
+  const working = await env.RUNNER?.getByName(sessionId)
+    .agentWorking()
     .catch(() => false);
-  const ownerId = active ? await sessionOwner(env.DB, sessionId) : null;
+  const ownerId = working ? await sessionOwner(env.DB, sessionId) : null;
   if (!ownerId)
-    return refused(403, "Tailos data can be read only while a Turn runs.");
+    return refused(
+      403,
+      "Tailos data can be read only while the Agent works on a Turn.",
+    );
   return serveInspection(request, inspectionStore(env), ownerId);
 }
 

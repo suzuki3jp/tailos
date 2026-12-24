@@ -13,7 +13,7 @@ Tailos の Project・Routine・Session・Run と診断を読む、読み取り�
 
 すべての Turn の Codex と Claude Code に、`tailos_inspect` という名前で登録される。Session の URL を渡して「失敗した原因を調べて」のように頼める。Session の所有者のアカウント全体を読める。
 
-コンテナの通信を API Worker が受け、どの Session のコンテナから来たかで所有者を決める。キーはコンテナに置かず、要求に付いた `Authorization` などの値は所有者の判定に使わない。Turn が終わると 403 を返す。接続できない場合も、Agent はツールなしで Turn を続ける。
+コンテナの通信を API Worker が受け、どの Session のコンテナから来たかで所有者を決める。キーはコンテナに置かず、要求に付いた `Authorization` などの値は所有者の判定に使わない。Agent の作業が終わると 403 を返す。接続できない場合も、Agent はツールなしで Turn を続ける。
 
 ## 手元の Agent
 

@@ -80,9 +80,9 @@ Claude Code では `tailos` を GitHub の参照ツール（`mcp__tailos__github
 ## Tailos 上の Agent の認証
 
 1. `RunnerContainer` がコンテナを起動する前に、`mcp.tailos.internal` を `InspectionMcpEgress` に向ける。props は `sessionId` だけにする。
-2. `InspectionMcpEgress` は、その Session の DO に、実行中の Turn があり `agentEgressClosed` でないことを問い合わせる。GitHub のトークンを差し込む条件と同じにする。
+2. `InspectionMcpEgress` は、その Session の DO に、今の Run の Agent が動いているかを問い合わせる。DO は Run の期限と `agentEgressClosed` を確かめたうえで、Runner に要求のたびに聞く。DO が Turn の終了を知るのはポーリングのときなので、DO の記録だけでは、終了の直後や、待機中のコンテナで次の Turn が始まる前に読めてしまう。
 3. `sessionId` から D1 で所有者を引き、共通の MCP サーバーに渡す。`Authorization` などの、コンテナから届いた値は使わない。
-4. Turn が終わっている場合や、所有者を決められない場合は 403 を返す。
+4. Agent が動いていない場合、Runner に確かめられない場合、所有者を決められない場合は 403 を返す。
 
 ## 進め方
 
@@ -104,6 +104,7 @@ Claude Code では `tailos` を GitHub の参照ツール（`mcp__tailos__github
 同じ日に、この変更を入れた API Worker と Runner イメージをローカルで動かして確かめた。モデルの応答と接続情報だけを偽物にした。
 
 - Codex（`app-server`、既定のモデル）と Claude Agent SDK の Run を、別の所有者で同時に動かした。どちらも自分の所有者の Run だけを読み、Turn の終了後は 403 になった。
+- Codex の Turn に、MCP を呼び続けるプロセスを残させた。Agent が動いている間は読め、Agent が終わった直後の呼び出しから 403 になった。
 - Codex は MCP のツールを最初からモデルに渡さず、サーバーの `instructions` の先頭約 250 文字だけを見せて探させる。`instructions` はこの長さに収める。
 - Claude Code は、今の Runner イメージのままでは起動しなかった。`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` が要求する bubblewrap がイメージにない。この変更とは別の問題で、確認用のイメージだけ設定を外した。
 

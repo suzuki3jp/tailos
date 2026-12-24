@@ -24,8 +24,8 @@ async function setup(t: TestContext) {
   const fixture = await inspectionFixture(t);
   const { env, operator, own } = fixture;
   const issued = await issueMcpKey(d1McpKeys(env.DB), operator.id, "Test", 1);
-  const turnActive = vi.fn(async () => true);
-  const getByName = vi.fn((_sessionId: string) => ({ turnActive }));
+  const agentWorking = vi.fn(async () => true);
+  const getByName = vi.fn((_sessionId: string) => ({ agentWorking }));
   const inside = { ...env, RUNNER: { getByName } } as unknown as Bindings;
   const ways = {
     key: (method: string, params?: Record<string, unknown>) =>
@@ -48,7 +48,7 @@ async function setup(t: TestContext) {
         own.sessionId,
       ),
   };
-  return { ...fixture, ways, turnActive, getByName, inside };
+  return { ...fixture, ways, agentWorking, getByName, inside };
 }
 
 test("both ways in offer the same read-only tools and the same answers", async (t) => {
@@ -155,10 +155,10 @@ test("a Turn reads as its Session's owner, whatever its request claims", async (
 });
 
 test("nothing is read outside a Turn, or when its state is unknown", async (t) => {
-  const { env, ways, turnActive, inside } = await setup(t);
-  turnActive.mockResolvedValueOnce(false);
+  const { env, ways, agentWorking, inside } = await setup(t);
+  agentWorking.mockResolvedValueOnce(false);
   expect((await ways.turn("tools/list")).status).toBe(403);
-  turnActive.mockRejectedValueOnce(new Error("Runner unavailable"));
+  agentWorking.mockRejectedValueOnce(new Error("Runner unavailable"));
   expect((await ways.turn("tools/list")).status).toBe(403);
   // Without a Runner, and for a Session that does not exist.
   for (const [bindings, sessionId] of [

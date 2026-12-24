@@ -101,8 +101,7 @@ type RunnerExports = {
 /**
  * Set once the Turn is over, before its work is saved and the container goes:
  * the egress Workers stop adding the Run's credentials, so that a process the
- * Agent left behind cannot use GitHub or the model connection, or read Tailos
- * data, afterwards.
+ * Agent left behind cannot use GitHub or the model connection afterwards.
  */
 const agentEgressClosed = "agentEgressClosed";
 /** The current Turn's Browser Run session, closed when the Turn is over. */
@@ -719,11 +718,32 @@ export class RunnerContainer
     };
   }
 
-  async turnActive(): Promise<boolean> {
-    return (
-      !!(await this.ctx.storage.get<string>("runId")) &&
-      !(await this.ctx.storage.get<boolean>(agentEgressClosed))
-    );
+  async agentWorking(): Promise<boolean> {
+    const runId = await this.ctx.storage.get<string>("runId");
+    const container = this.ctx.container;
+    if (!runId || !container?.running) return false;
+    if (await this.ctx.storage.get<boolean>(agentEgressClosed)) return false;
+    const lease = await this.ctx.storage.get<RefreshLease>("refreshLease");
+    if (lease?.runId !== runId || lease.expiresAt <= Date.now()) return false;
+    // A Run is current from before its Agent starts, in a container that may
+    // have waited since the last Turn, until a later poll notices its end. A
+    // process that an Agent left behind could read in between: ask the Runner.
+    try {
+      const key = await this.ctx.storage.get<string>(runnerKeyStorage);
+      const reply = await container
+        .getTcpPort(8080)
+        .fetch(`http://runner/job/${runId}/agent`, {
+          headers: runnerHeaders(key),
+          signal: AbortSignal.timeout(3_000),
+        });
+      if (reply.ok)
+        return v.parse(v.object({ working: v.boolean() }), await reply.json())
+          .working;
+      await reply.body?.cancel();
+    } catch {
+      // Without an answer, nothing says that the Agent still works.
+    }
+    return false;
   }
 
   /** The Run's GitHub token, for the egress Worker that adds it to requests. */
@@ -763,7 +783,10 @@ export class RunnerContainer
   private async currentBrowserSession() {
     const browser = this.env.BROWSER;
     const sessionId = await this.ctx.storage.get<string>("sessionId");
-    if (!browser || !sessionId || !(await this.turnActive())) return null;
+    const open = async () =>
+      !!(await this.ctx.storage.get<string>("runId")) &&
+      !(await this.ctx.storage.get<boolean>(agentEgressClosed));
+    if (!browser || !sessionId || !(await open())) return null;
     const known = await this.ctx.storage.get<string>(browserSessionStorage);
     // Only a browser known to have ended is replaced: one that cannot be
     // looked up now may still be open, and a second would be left behind.
@@ -782,7 +805,7 @@ export class RunnerContainer
     });
     await this.ctx.storage.put(browserSessionStorage, acquired);
     // The Turn may have ended while the browser started.
-    if (await this.turnActive()) return acquired;
+    if (await open()) return acquired;
     await this.closeBrowserSession();
     return null;
   }

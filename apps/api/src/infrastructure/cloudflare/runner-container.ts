@@ -60,6 +60,10 @@ import {
   devServerPort,
   devServerPorts,
 } from "@tailos/core/browser";
+import { inspectionHost } from "@tailos/core/inspection";
+
+/** The Session whose owner's data the Turn's Agent reads. */
+export type InspectionMcpProps = { sessionId: string };
 
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 250));
 
@@ -91,12 +95,14 @@ type RunnerExports = {
   ModelEgress(options: { props: ModelEgressProps }): Fetcher;
   BrowserRunEgress(options: { props: BrowserRunProps }): Fetcher;
   DevServerIngress(options: { props: BrowserRunProps }): Fetcher;
+  InspectionMcpEgress(options: { props: InspectionMcpProps }): Fetcher;
 };
 
 /**
  * Set once the Turn is over, before its work is saved and the container goes:
  * the egress Workers stop adding the Run's credentials, so that a process the
- * Agent left behind cannot use GitHub or the model connection afterwards.
+ * Agent left behind cannot use GitHub or the model connection, or read Tailos
+ * data, afterwards.
  */
 const agentEgressClosed = "agentEgressClosed";
 /** The current Turn's Browser Run session, closed when the Turn is over. */
@@ -592,6 +598,10 @@ export class RunnerContainer
       `*.${devServerDomain}`,
       exports.DevServerIngress(props),
     );
+    await container.interceptOutboundHttp(
+      inspectionHost,
+      exports.InspectionMcpEgress(props),
+    );
   }
 
   /**
@@ -709,6 +719,13 @@ export class RunnerContainer
     };
   }
 
+  async turnActive(): Promise<boolean> {
+    return (
+      !!(await this.ctx.storage.get<string>("runId")) &&
+      !(await this.ctx.storage.get<boolean>(agentEgressClosed))
+    );
+  }
+
   /** The Run's GitHub token, for the egress Worker that adds it to requests. */
   async githubToken(runId?: string): Promise<string | null> {
     const current = await this.ctx.storage.get<string>("runId");
@@ -746,10 +763,7 @@ export class RunnerContainer
   private async currentBrowserSession() {
     const browser = this.env.BROWSER;
     const sessionId = await this.ctx.storage.get<string>("sessionId");
-    const open = async () =>
-      !!(await this.ctx.storage.get<string>("runId")) &&
-      !(await this.ctx.storage.get<boolean>(agentEgressClosed));
-    if (!browser || !sessionId || !(await open())) return null;
+    if (!browser || !sessionId || !(await this.turnActive())) return null;
     const known = await this.ctx.storage.get<string>(browserSessionStorage);
     // Only a browser known to have ended is replaced: one that cannot be
     // looked up now may still be open, and a second would be left behind.
@@ -768,7 +782,7 @@ export class RunnerContainer
     });
     await this.ctx.storage.put(browserSessionStorage, acquired);
     // The Turn may have ended while the browser started.
-    if (await open()) return acquired;
+    if (await this.turnActive()) return acquired;
     await this.closeBrowserSession();
     return null;
   }

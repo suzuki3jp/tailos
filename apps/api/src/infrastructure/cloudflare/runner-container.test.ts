@@ -725,6 +725,7 @@ test.for([{ oversized: false }, { oversized: true }])(
           ModelEgress: egress,
           BrowserRunEgress: egress,
           DevServerIngress: egress,
+          InspectionMcpEgress: egress,
         },
       } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
       {
@@ -769,6 +770,7 @@ test.for([{ oversized: false }, { oversized: true }])(
         // The Agent's browser and dev servers, over plain HTTP.
         "browser.tailos.internal",
         "*.dev.tailos.internal",
+        "mcp.tailos.internal",
         "start",
       ]);
       // The egress Workers ask the Session for its current Run.
@@ -991,6 +993,7 @@ test.for([
           ModelEgress: () => ({}),
           BrowserRunEgress: () => ({}),
           DevServerIngress: () => ({}),
+          InspectionMcpEgress: () => ({}),
         },
       } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
       {
@@ -1353,6 +1356,7 @@ test("registers the intercepts again when a snapshot is not used after all", asy
         ModelEgress: () => ({}),
         BrowserRunEgress: () => ({}),
         DevServerIngress: () => ({}),
+        InspectionMcpEgress: () => ({}),
       },
     } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
     {} as ConstructorParameters<typeof RunnerContainer>[1],
@@ -1368,6 +1372,7 @@ test("registers the intercepts again when a snapshot is not used after all", asy
     "intercept api.anthropic.com",
     "intercept browser.tailos.internal",
     "intercept *.dev.tailos.internal",
+    "intercept mcp.tailos.internal",
   ];
   expect(order).toStrictEqual([
     ...intercepts,
@@ -1390,6 +1395,7 @@ test.for([
       "intercept api.anthropic.com",
       "intercept browser.tailos.internal",
       "intercept *.dev.tailos.internal",
+      "intercept mcp.tailos.internal",
       "start image",
     ],
   },
@@ -1409,6 +1415,7 @@ test.for([
           ModelEgress: () => ({}),
           BrowserRunEgress: () => ({}),
           DevServerIngress: () => ({}),
+          InspectionMcpEgress: () => ({}),
         },
       } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
       {} as ConstructorParameters<typeof RunnerContainer>[1],

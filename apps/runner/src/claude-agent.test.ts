@@ -161,6 +161,7 @@ test("runs an implementation turn inside the workspace with only the Run's crede
       "Bash",
       "mcp__tailos__github_get",
       "mcp__playwright__*",
+      "mcp__tailos_inspect__*",
     ],
     skills: "all",
     outputFormat: { type: "json_schema" },
@@ -192,6 +193,11 @@ test("runs an implementation turn inside the workspace with only the Run's crede
   expect(options.mcpServers?.playwright).toEqual({
     command: process.execPath,
     args: ["/app/browser-mcp.cjs", join(environment, "browser")],
+  });
+  // Tailos data, which needs no key here.
+  expect(options.mcpServers?.tailos_inspect).toEqual({
+    type: "http",
+    url: "http://mcp.tailos.internal/mcp",
   });
   // Nothing of the Runner's own environment leaks in.
   expect(
@@ -426,8 +432,11 @@ test("returns plain text when the job has no repository", async () => {
   ).resolves.toEqual({ reply: "Hello" });
   expect(calls[0]!.options.outputFormat).toBeUndefined();
   expect(calls[0]!.options.tools).toEqual(["Read", "Glob", "Grep", "Skill"]);
-  // The browser is there without a repository too.
-  expect(Object.keys(calls[0]!.options.mcpServers!)).toEqual(["playwright"]);
+  // The browser and Tailos data are there without a repository too.
+  expect(Object.keys(calls[0]!.options.mcpServers!)).toEqual([
+    "playwright",
+    "tailos_inspect",
+  ]);
   expect(calls[0]!.options.allowedTools).toContain("mcp__playwright__*");
 });
 

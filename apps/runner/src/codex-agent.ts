@@ -31,6 +31,7 @@ import {
 import { trustEnvironment } from "@/egress.ts";
 import { browserCdpUrl } from "@tailos/core/browser";
 import { browserMcpServer, browserServerName } from "@/browser-mcp.ts";
+import { inspectionMcpServer, inspectionServerName } from "@/inspection-mcp.ts";
 import {
   agentCommandEnvironment,
   prepareAgentEnvironment,
@@ -160,6 +161,10 @@ const launchCodex: LaunchCodex = (
       // nobody answers it here.
       "-c",
       `mcp_servers.${browserServerName}.default_tools_approval_mode="approve"`,
+      "-c",
+      `mcp_servers.${inspectionServerName}.url=${JSON.stringify(inspectionMcpServer.url)}`,
+      "-c",
+      `mcp_servers.${inspectionServerName}.default_tools_approval_mode="approve"`,
     ],
     {
       cwd: directory,

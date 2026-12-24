@@ -34,6 +34,8 @@ export interface RunnerControl {
     runId: string | undefined,
     accessVersion: string,
   ): Promise<void>;
+  /** Whether a Turn runs whose Agent may still use its access. */
+  turnActive(): Promise<boolean>;
   /** The current Turn's Browser Run session, acquired on first use. */
   browserSession(): Promise<string | null>;
   /** Forwards a request for one of the Session's dev servers. */

@@ -1,14 +1,12 @@
-import { projectsQueryOptions } from "@/features/select-project";
 import { QueryClient } from "@tanstack/react-query";
-import { accountSessionsQueryOptions } from "@/entities/session";
 import {
   createServerApi,
   dehydrateApiQueries,
 } from "@/shared/api/index.server";
-import { accountProfileQueryOptions } from "@/entities/account";
+import { prefetchSidebar } from "@/widgets/page-shell/index.server";
 
 // Each invocation belongs to one request; neither cookies nor cache are shared.
-// Every sidebar shows Recent Sessions, so pages read the same three queries.
+// Home and the management pages show no more than the sidebar already reads.
 export async function prefetchNavigation(cookieHeader: string) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -23,11 +21,7 @@ export async function prefetchNavigation(cookieHeader: string) {
   );
   try {
     const api = createServerApi(cookieHeader, deadline.signal);
-    await Promise.all([
-      client.prefetchQuery(accountProfileQueryOptions(api)),
-      client.prefetchQuery(projectsQueryOptions(api)),
-      client.prefetchInfiniteQuery(accountSessionsQueryOptions(api)),
-    ]);
+    await prefetchSidebar(client, api);
     return dehydrateApiQueries(client, {
       name: "HomeRequestError",
       message: "Data could not be loaded.",

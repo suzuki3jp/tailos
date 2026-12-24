@@ -3,8 +3,7 @@ import {
   createServerApi,
   dehydrateApiQueries,
 } from "@/shared/api/index.server";
-import { accountProfileQueryOptions } from "@/entities/account";
-import { accountSessionsQueryOptions } from "@/entities/session";
+import { prefetchSidebar } from "@/widgets/page-shell/index.server";
 import { projectSessionQueryOptions } from "./api/queries";
 
 export async function prefetchProjectSession(
@@ -18,12 +17,10 @@ export async function prefetchProjectSession(
   try {
     const api = createServerApi(cookie);
     await Promise.all([
-      cache.prefetchQuery(accountProfileQueryOptions(api)),
+      prefetchSidebar(cache, api),
       cache.prefetchQuery(
         projectSessionQueryOptions(projectId, sessionId, api),
       ),
-      // The sidebar's Recent Sessions.
-      cache.prefetchInfiniteQuery(accountSessionsQueryOptions(api)),
     ]);
     return dehydrateApiQueries(cache, {
       name: "SessionRequestError",

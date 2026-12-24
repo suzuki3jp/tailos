@@ -1,18 +1,15 @@
 "use client";
 
-import Link from "next/link";
 import { useId } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   accountSessionsQueryOptions,
   uniqueSessions,
   RECENT_SESSIONS_LIMIT,
-  UnreadMark,
-  type AccountSession,
 } from "@/entities/session";
 import { requestErrorStatus } from "@/shared/api";
-import { sessionPath } from "@/shared/lib/session-path";
-import { Button } from "@/shared/ui/design-systems";
+import { SidebarRetry } from "./sidebar-retry";
+import { SidebarSessionList } from "./sidebar-session-list";
 
 export function SidebarRecentSessions({
   activeSessionId,
@@ -23,70 +20,27 @@ export function SidebarRecentSessions({
   const query = useInfiniteQuery(accountSessionsQueryOptions());
   // The account footer already offers Sign in.
   if (requestErrorStatus(query.error) === 401 || query.isPending) return null;
-  const sessions = uniqueSessions(query.data?.pages, RECENT_SESSIONS_LIMIT);
   return (
-    <section aria-labelledby={headingId} className="mt-6 flex flex-col gap-2.5">
+    <section aria-labelledby={headingId} className="mt-6 flex flex-col gap-1.5">
       <h2
         id={headingId}
         className="px-6 text-body font-normal text-foreground-strong"
       >
         Recent Sessions
       </h2>
-      {sessions.length > 0 && (
-        <ul>
-          {sessions.map((session) => (
-            <SidebarSessionItem
-              key={session.id}
-              session={session}
-              active={session.id === activeSessionId}
-            />
-          ))}
-        </ul>
-      )}
-      {query.isSuccess && sessions.length === 0 && (
-        <p className="px-6 text-caption text-muted-foreground">
-          No sessions yet.
-        </p>
+      {query.data && (
+        <SidebarSessionList
+          sessions={uniqueSessions(query.data.pages, RECENT_SESSIONS_LIMIT)}
+          activeSessionId={activeSessionId}
+        />
       )}
       {query.isError && (
-        <div className="px-6 text-xs text-muted-foreground">
-          <p role="status">Sessions could not be loaded.</p>
-          <Button
-            unstyled
-            type="button"
-            className="underline"
-            isDisabled={query.isFetching}
-            onPress={() => void query.refetch()}
-          >
-            Retry sessions
-          </Button>
-        </div>
+        <SidebarRetry
+          message="Sessions could not be loaded."
+          label="Retry sessions"
+          query={query}
+        />
       )}
     </section>
-  );
-}
-
-function SidebarSessionItem({
-  session,
-  active,
-}: {
-  session: AccountSession;
-  active: boolean;
-}) {
-  return (
-    <li className="px-3">
-      <Link
-        href={sessionPath(session.id, session.project?.id)}
-        aria-current={active ? "page" : undefined}
-        title={session.title}
-        className="flex items-center rounded-sm py-1.5 pr-1.5 pl-3 text-body text-foreground-strong hover:bg-sidebar-accent aria-[current=page]:bg-sidebar-selected"
-      >
-        <span className="min-w-0 flex-1 truncate">{session.title}</span>
-        {/* Reserve the mark's place so titles truncate at the same width. */}
-        <span className="-my-px flex size-4.25 shrink-0 items-center justify-center">
-          {session.unread && <UnreadMark />}
-        </span>
-      </Link>
-    </li>
   );
 }

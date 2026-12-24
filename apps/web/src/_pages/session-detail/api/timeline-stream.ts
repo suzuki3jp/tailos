@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { accountSessionsQueryOptions } from "@/entities/session";
+import { invalidateSessionLists } from "@/entities/session";
 import {
   parseTimelineMessage,
   type TimelineSnapshot,
@@ -114,11 +114,8 @@ export function openSessionTimeline(
                 : ["sessions", id],
               exact: true,
             });
-            // Titles and order in the sidebar's Recent Sessions.
-            void cache.invalidateQueries({
-              queryKey: accountSessionsQueryOptions().queryKey,
-              exact: true,
-            });
+            // Titles and order in the sidebar's lists.
+            void invalidateSessionLists(cache, projectId);
           }
         })
         .catch(() => active.close());

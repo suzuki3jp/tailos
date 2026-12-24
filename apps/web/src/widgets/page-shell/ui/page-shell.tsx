@@ -14,6 +14,7 @@ import {
   ProjectSelectionProvider,
 } from "@/features/select-project";
 import { SidebarAccount } from "./sidebar-account";
+import { SidebarProjects } from "./sidebar-projects";
 import { SidebarRecentSessions } from "./sidebar-recent-sessions";
 import { sidebarItemClass } from "./sidebar-item";
 import { SidebarRoutinesLink } from "./sidebar-routines-link";
@@ -26,7 +27,7 @@ type Props = {
   activePage?: "home" | "sessions" | "routines" | "settings";
   /** The Project the page belongs to, whose Routines the sidebar links to. */
   projectId?: string;
-  /** The Session shown on the page, highlighted in Recent Sessions. */
+  /** The Session shown on the page, highlighted in the sidebar. */
   activeSessionId?: string;
   fixedHeight?: boolean;
 };
@@ -97,6 +98,7 @@ function Sidebar({
           </Link>
         </div>
       </nav>
+      <SidebarProjects activeSessionId={activeSessionId} />
       <SidebarRecentSessions activeSessionId={activeSessionId} />
       <SidebarAccount />
     </>
@@ -136,7 +138,7 @@ export function PageShell({
       </a>
       <aside
         aria-label="Project sidebar"
-        className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex"
+        className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col scroll-pb-15 overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex"
       >
         <Sidebar {...navigation} />
       </aside>

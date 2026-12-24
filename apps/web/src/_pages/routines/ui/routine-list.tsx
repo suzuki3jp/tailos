@@ -62,13 +62,7 @@ export function RoutineList({ projectId }: { projectId: string }) {
     );
   if (query.data.routines.length === 0)
     return (
-      <p className="text-caption text-muted-foreground">
-        No routines yet. Add one in{" "}
-        <Link href="/projects" className="underline">
-          Settings
-        </Link>
-        .
-      </p>
+      <p className="text-caption text-muted-foreground">No routines yet.</p>
     );
   return (
     <ul className="flex w-full flex-col divide-y divide-border">

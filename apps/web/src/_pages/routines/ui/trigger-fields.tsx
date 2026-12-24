@@ -158,7 +158,7 @@ function ScheduleFields({
   );
 }
 
-/** One Trigger of the edit form: its kind, then what it waits for. */
+/** One Trigger of the Routine form: its kind, then what it waits for. */
 export function TriggerFields({
   trigger,
   onChange,

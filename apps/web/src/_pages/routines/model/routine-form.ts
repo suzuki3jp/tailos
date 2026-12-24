@@ -1,26 +1,37 @@
 import type { AgentEngine } from "@tailos/core/models";
-import type { Routine, RoutineSettings, Schedule } from "@/entities/routine";
+import {
+  defaultSchedule,
+  parseActors,
+  parseLabels,
+  type Routine,
+  type RoutineSettings,
+  type RoutineTrigger,
+  type Schedule,
+} from "@/entities/routine";
 
-type Trigger = Routine["trigger"];
-export type GithubEvent = Exclude<Trigger["type"], "schedule">;
+export type GithubEvent = Exclude<RoutineTrigger["type"], "schedule">;
+
+/** The most Triggers the API accepts for one Routine. */
+export const maxTriggers = 10;
+const maxLabelLength = 50;
 
 /**
  * One Trigger as the edit form holds it. It keeps the GitHub and the schedule
  * values both, so switching its kind back and forth loses nothing.
  */
 export type TriggerDraft = {
+  /** Tells the form's Triggers apart; it is not saved. */
+  id: string;
   kind: "github" | "schedule";
   event: GithubEvent;
-  label: string;
+  /** Labels, separated by commas. */
+  labels: string;
   /** GitHub logins, separated by commas or spaces. */
   allowedActors: string;
   schedule: Schedule;
 };
 
-/**
- * A Routine as the edit form holds it. A Routine has one Trigger for now;
- * the form keeps a list so it can take more (issue #258).
- */
+/** A Routine as the form holds it. */
 export type RoutineDraft = {
   name: string;
   prompt: string;
@@ -32,29 +43,37 @@ export type RoutineDraft = {
 
 const defaultLabel = "tailos:run";
 
-/** A schedule for a Routine that had none: hourly, in the browser's zone. */
-function defaultSchedule(): Schedule {
+/** A Trigger with nothing filled in, and its lists at their first choice. */
+export function emptyTriggerDraft(): TriggerDraft {
   return {
-    frequency: "hourly",
-    minute: 0,
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    id: crypto.randomUUID(),
+    kind: "github",
+    event: "github.issue-label",
+    labels: "",
+    allowedActors: "",
+    schedule: defaultSchedule(),
   };
 }
 
-function triggerDraft(trigger: Trigger, allowedActors: string[]): TriggerDraft {
+function triggerDraft(trigger: RoutineTrigger): TriggerDraft {
   if (trigger.type === "schedule")
     return {
+      id: crypto.randomUUID(),
       kind: "schedule",
       event: "github.issue-label",
-      label: defaultLabel,
+      labels: defaultLabel,
       allowedActors: "",
       schedule: trigger.schedule,
     };
   return {
+    id: crypto.randomUUID(),
     kind: "github",
     event: trigger.type,
-    label: trigger.type === "github.issue-label" ? trigger.label : defaultLabel,
-    allowedActors: allowedActors.join(", "),
+    labels:
+      trigger.type === "github.issue-label"
+        ? trigger.labels.join(", ")
+        : defaultLabel,
+    allowedActors: trigger.allowedActors.join(", "),
     schedule: defaultSchedule(),
   };
 }
@@ -66,7 +85,7 @@ export function routineDraft(routine: Routine): RoutineDraft {
     engine: routine.engine,
     ...(routine.model !== undefined && { model: routine.model }),
     ...(routine.effort !== undefined && { effort: routine.effort }),
-    triggers: [triggerDraft(routine.trigger, routine.allowedActors)],
+    triggers: routine.triggers.map(triggerDraft),
   };
 }
 
@@ -79,20 +98,8 @@ export function emptyRoutineDraft(): RoutineDraft {
     name: "",
     prompt: "",
     engine: "codex",
-    triggers: [
-      {
-        kind: "github",
-        event: "github.issue-label",
-        label: "",
-        allowedActors: "",
-        schedule: defaultSchedule(),
-      },
-    ],
+    triggers: [emptyTriggerDraft()],
   };
-}
-
-export function parseActors(value: string) {
-  return value.split(/[,\s]+/).filter(Boolean);
 }
 
 /**
@@ -109,28 +116,32 @@ export function requireActors(value: string) {
     : null;
 }
 
-function trigger(draft: TriggerDraft): Trigger {
+/** A label Trigger needs at least one label, each within GitHub's length. */
+export function requireLabels(value: string) {
+  const labels = parseLabels(value);
+  if (labels.length === 0) return "Enter at least one label.";
+  return labels.some((label) => label.length > maxLabelLength)
+    ? `Each label can have up to ${maxLabelLength} characters.`
+    : null;
+}
+
+function trigger(draft: TriggerDraft): RoutineTrigger {
   if (draft.kind === "schedule")
-    return { version: 1, type: "schedule", schedule: draft.schedule };
-  switch (draft.event) {
-    case "github.issue-label":
-      return { version: 1, type: draft.event, label: draft.label.trim() };
-    default:
-      return { version: 1, type: draft.event };
-  }
+    return { type: "schedule", schedule: draft.schedule };
+  const allowedActors = parseActors(draft.allowedActors);
+  return draft.event === "github.issue-label"
+    ? { type: draft.event, labels: parseLabels(draft.labels), allowedActors }
+    : { type: draft.event, allowedActors };
 }
 
 /**
  * The settings to save: the draft with what the form does not edit, whether
- * the Routine is enabled. Only the first Trigger is saved until a Routine
- * takes more.
+ * the Routine is enabled.
  */
 export function routineSettings(
   { enabled }: Pick<Routine, "enabled">,
   draft: RoutineDraft,
 ): RoutineSettings {
-  const [first] = draft.triggers;
-  if (!first) throw new Error("A Routine needs a Trigger.");
   return {
     name: draft.name.trim(),
     enabled,
@@ -138,15 +149,20 @@ export function routineSettings(
     engine: draft.engine,
     ...(draft.model !== undefined && { model: draft.model }),
     ...(draft.effort !== undefined && { effort: draft.effort }),
-    trigger: trigger(first),
-    allowedActors:
-      first.kind === "schedule" ? [] : parseActors(first.allowedActors),
+    triggers: draft.triggers.map(trigger),
   };
 }
 
 /** Whether anything in `draft` differs from the form as it opened. */
 export function isDraftChanged(initial: RoutineDraft, draft: RoutineDraft) {
-  return JSON.stringify(sorted(initial)) !== JSON.stringify(sorted(draft));
+  const content = ({ triggers, ...rest }: RoutineDraft) =>
+    JSON.stringify(
+      sorted({
+        ...rest,
+        triggers: triggers.map(({ id: _id, ...item }) => item),
+      }),
+    );
+  return content(initial) !== content(draft);
 }
 
 /** Whether saving `draft` would change `routine`. */

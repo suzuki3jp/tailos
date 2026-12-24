@@ -2,11 +2,21 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { IconPlus, IconTrash } from "@tabler/icons-react";
 import { routinesKey } from "@/entities/routine";
 import { ModelEffortSelect } from "@/features/compose-loop";
-import { cn } from "@/shared/lib/cn";
-import { Button, TextArea, TextField } from "@/shared/ui/design-systems";
-import { requireText, type RoutineDraft } from "../model/routine-form";
+import {
+  Button,
+  IconButton,
+  TextArea,
+  TextField,
+} from "@/shared/ui/design-systems";
+import {
+  emptyTriggerDraft,
+  maxTriggers,
+  requireText,
+  type RoutineDraft,
+} from "../model/routine-form";
 import { TriggerFields } from "./trigger-fields";
 
 const headingClassName = "text-item-title font-semibold text-foreground-strong";
@@ -107,26 +117,59 @@ export function RoutineForm({
         </div>
       </div>
       <section aria-labelledby={triggersId} className="flex flex-col gap-1.5">
-        <h3
-          id={triggersId}
-          className={cn("flex min-h-8 items-center", headingClassName)}
-        >
-          Trigger
-        </h3>
+        <div className="flex min-h-8 items-center justify-between gap-3">
+          <h3 id={triggersId} className={headingClassName}>
+            Triggers
+          </h3>
+          <IconButton
+            aria-label="Add trigger"
+            size="sm"
+            isDisabled={draft.triggers.length >= maxTriggers}
+            onPress={() =>
+              setDraft({
+                ...draft,
+                triggers: [...draft.triggers, emptyTriggerDraft()],
+              })
+            }
+          >
+            <IconPlus aria-hidden="true" />
+          </IconButton>
+        </div>
         <ul className="flex flex-col divide-y divide-border">
           {draft.triggers.map((trigger, index) => (
-            <li key={index} className="py-4.5 first:pt-0 last:pb-0">
-              <TriggerFields
-                trigger={trigger}
-                onChange={(next) =>
-                  setDraft({
-                    ...draft,
-                    triggers: draft.triggers.map((item, i) =>
-                      i === index ? next : item,
-                    ),
-                  })
-                }
-              />
+            <li
+              key={trigger.id}
+              className="flex items-start justify-between gap-3 py-4.5 first:pt-0 last:pb-0"
+            >
+              <div role="group" aria-label={`Trigger ${index + 1}`}>
+                <TriggerFields
+                  trigger={trigger}
+                  onChange={(next) =>
+                    setDraft({
+                      ...draft,
+                      triggers: draft.triggers.map((item) =>
+                        item.id === trigger.id ? next : item,
+                      ),
+                    })
+                  }
+                />
+              </div>
+              {draft.triggers.length > 1 && (
+                <IconButton
+                  aria-label={`Remove trigger ${index + 1}`}
+                  size="sm"
+                  onPress={() =>
+                    setDraft({
+                      ...draft,
+                      triggers: draft.triggers.filter(
+                        (item) => item.id !== trigger.id,
+                      ),
+                    })
+                  }
+                >
+                  <IconTrash aria-hidden="true" />
+                </IconButton>
+              )}
             </li>
           ))}
         </ul>

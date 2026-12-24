@@ -5,15 +5,11 @@ import { bodyLimit } from "hono/body-limit";
 import { validator } from "hono/validator";
 import * as v from "valibot";
 import {
+  routineSettings,
+  routineUpdate,
   validateRoutine,
   type RoutineStore,
 } from "@/application/routines/routines.ts";
-import {
-  fromSingleTrigger,
-  singleTriggerSettings,
-  singleTriggerUpdate,
-  toSingleTrigger,
-} from "@/application/routines/single-trigger.ts";
 import type { Bindings } from "@/bindings.ts";
 import { jsonInput } from "@/presentation/http/middlewares/json-input.ts";
 import type {
@@ -46,7 +42,7 @@ export function createRoutineRoutes(
         c.req.param("projectId")!,
       );
       return routines
-        ? c.json({ routines: routines.map(toSingleTrigger) })
+        ? c.json({ routines })
         : c.json({ error: "not_found" as const }, 404);
     })
     .get(
@@ -75,19 +71,12 @@ export function createRoutineRoutes(
           before === undefined ? undefined : Number(before),
         );
         return result
-          ? c.json({
-              ...result,
-              changes: result.changes.map(({ before, after, ...change }) => ({
-                ...change,
-                before: before && toSingleTrigger(before),
-                after: after && toSingleTrigger(after),
-              })),
-            })
+          ? c.json(result)
           : c.json({ error: "not_found" as const }, 404);
       },
     )
-    .post("/", jsonInput(singleTriggerSettings), async (c) => {
-      const settings = fromSingleTrigger(c.req.valid("json"));
+    .post("/", jsonInput(routineSettings), async (c) => {
+      const settings = c.req.valid("json");
       if (
         !(await store(c.env).list(
           c.var.operatorUserId,
@@ -111,12 +100,11 @@ export function createRoutineRoutes(
         settings,
       );
       return result
-        ? c.json(toSingleTrigger(result), 201)
+        ? c.json(result, 201)
         : c.json({ error: "routine_conflict" as const }, 409);
     })
-    .post("/:id", jsonInput(singleTriggerUpdate), async (c) => {
-      const { revision, ...input } = c.req.valid("json");
-      const settings = fromSingleTrigger(input);
+    .post("/:id", jsonInput(routineUpdate), async (c) => {
+      const { revision, ...settings } = c.req.valid("json");
       if (!v.safeParse(uuid, c.req.param("id")).success)
         return c.json({ error: "invalid_input" as const }, 400);
       if (
@@ -143,7 +131,7 @@ export function createRoutineRoutes(
         { id: c.req.param("id"), revision },
       );
       return result
-        ? c.json(toSingleTrigger(result))
+        ? c.json(result)
         : c.json({ error: "routine_conflict" as const }, 409);
     })
     .post("/:id/delete", jsonInput(v.strictObject({ revision })), async (c) => {

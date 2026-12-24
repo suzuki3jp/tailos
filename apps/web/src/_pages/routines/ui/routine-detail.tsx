@@ -1,9 +1,9 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { IconBrandGithub, IconClock } from "@tabler/icons-react";
-import { scheduleLabel, type Routine } from "@/entities/routine";
+import { scheduleLabel, type RoutineTrigger } from "@/entities/routine";
 import { pageRoutinesQueryOptions } from "../api/routines";
 import { SessionRow } from "@/entities/session";
 import { projectsQueryOptions } from "@/features/select-project";
@@ -13,7 +13,7 @@ import { Button, Switch } from "@/shared/ui/design-systems";
 import { routineSessionsQueryOptions } from "../api/routine-sessions";
 import { EditRoutineModal } from "./edit-routine-modal";
 import {
-  triggerCondition,
+  triggerConditions,
   triggerEvent,
   triggerSubject,
 } from "../model/routine-summary";
@@ -39,7 +39,7 @@ function TriggerItem({
   trigger,
   repository,
 }: {
-  trigger: Routine["trigger"];
+  trigger: RoutineTrigger;
   repository?: string;
 }) {
   if (trigger.type === "schedule")
@@ -69,10 +69,13 @@ function TriggerItem({
         {repository ? `GitHub ${repository}` : "GitHub"}
       </p>
       <p className="pl-8 text-caption text-muted-foreground">
-        {triggerSubject(trigger)} on {triggerEvent(trigger)}{" "}
-        <code className="font-mono leading-none">
-          {triggerCondition(trigger)}
-        </code>
+        {triggerSubject(trigger)} on {triggerEvent(trigger)}
+        {triggerConditions(trigger).map((label, index) => (
+          <Fragment key={label}>
+            {index === 0 ? " " : ", "}
+            <code className="font-mono leading-none">{label}</code>
+          </Fragment>
+        ))}
       </p>
     </li>
   );
@@ -167,7 +170,13 @@ export function RoutineDetail({ projectId, routineId }: Props) {
       />
       <Section title="Triggers">
         <ul className="flex w-full max-w-90 flex-col divide-y divide-border">
-          <TriggerItem trigger={routine.trigger} repository={repository} />
+          {routine.triggers.map((trigger) => (
+            <TriggerItem
+              key={JSON.stringify(trigger)}
+              trigger={trigger}
+              repository={repository}
+            />
+          ))}
         </ul>
       </Section>
       <Section title="Prompt">

@@ -2,7 +2,7 @@
 schema: 1
 id: PDR-20261219-routine-edit-modal
 key: web.routines.edit-modal
-status: accepted
+status: superseded
 date: "2026-12-19"
 areas: [web, triggers]
 keywords: [Routine, Routine 編集, Edit routine, モーダル, Modal, Trigger, Allowed actors, 許可ユーザー, Cron, Instructions, revision]

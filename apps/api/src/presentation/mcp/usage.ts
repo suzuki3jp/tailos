@@ -4,7 +4,7 @@ export const usage = {
   concepts: {
     project: "A GitHub repository and its settings.",
     routine:
-      "A Project's prompt, model and trigger (issue label, issue comment, pull request event or schedule) that starts Runs.",
+      "A Project's prompt, model and triggers (issue labels, issue comments, pull request events or schedules). Any one of its triggers starts a Run.",
     session: "A conversation with ordered messages. It has one or more Runs.",
     run: "One Turn of a Session: a single execution of Codex or Claude Code, from startMessageId to the reply. Its settings are those it started with; the Routine may have changed since.",
   },

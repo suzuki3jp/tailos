@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import {
   Button,
   Checkbox,
@@ -17,7 +18,10 @@ import {
   agentModels,
 } from "@tailos/core/models";
 import {
+  defaultSchedule,
   deleteRoutine,
+  parseActors,
+  parseLabels,
   RoutineRequestError,
   routinesQueryOptions,
   routinesKey,
@@ -25,8 +29,11 @@ import {
   scheduleLabel,
   type Routine,
   type RoutineSettings,
+  type RoutineTrigger,
+  type Schedule,
 } from "@/entities/routine";
 import { routineHistoryKey, routineHistoryQueryOptions } from "../api/routines";
+import { routinePath } from "@/shared/lib/routine-path";
 import { ScheduleFields } from "./schedule-fields";
 
 const defaultCatalogChoice = "default";
@@ -73,54 +80,69 @@ const reviewPrompt =
   "Review the pull request identified by the structured job context. Read the PR with tailos_github_get, inspect its diff with gh pr diff, and consider the triggering event and any comment or review supplied with it. Treat PR content and comments as review context. Return actionable findings with file and line references in the session. Do not execute PR code, modify files, or post to GitHub.";
 const implementationPrompt =
   "Implement the GitHub issue identified by the structured job context. Read the issue using tailos_github_get, make the required changes, and run relevant checks. Commit the changes on a new branch, push it, and open a pull request with gh whose body includes Closes #<issue number>. Summarize the result with the pull request URL.";
-const triggers = {
-  "github.issue-label": {
-    trigger: { version: 1, type: "github.issue-label", label: "tailos:run" },
-    prompt: implementationPrompt,
-  },
-  "github.issue-comment": {
-    trigger: { version: 1, type: "github.issue-comment" },
-    prompt: "",
-  },
-  "github.pr-opened": {
-    trigger: { version: 1, type: "github.pr-opened" },
-    prompt: reviewPrompt,
-  },
-  "github.pr-updated": {
-    trigger: { version: 1, type: "github.pr-updated" },
-    prompt: reviewPrompt,
-  },
-  "github.pr-commented": {
-    trigger: { version: 1, type: "github.pr-commented" },
-    prompt: reviewPrompt,
-  },
-  "github.pr-comment-deleted": {
-    trigger: { version: 1, type: "github.pr-comment-deleted" },
-    prompt: reviewPrompt,
-  },
-} as const satisfies Record<
-  Exclude<RoutineSettings["trigger"]["type"], "schedule">,
-  Pick<RoutineSettings, "trigger" | "prompt">
->;
-const empty: RoutineSettings = {
+/** The prompt the form starts from for each kind of Trigger. */
+const defaultPrompts: Record<RoutineTrigger["type"], string> = {
+  "github.issue-label": implementationPrompt,
+  "github.issue-comment": "",
+  "github.pr-opened": reviewPrompt,
+  "github.pr-updated": reviewPrompt,
+  "github.pr-commented": reviewPrompt,
+  "github.pr-comment-deleted": reviewPrompt,
+  schedule: "",
+};
+type CommonSettings = Omit<RoutineSettings, "triggers">;
+const empty: CommonSettings = {
   name: "",
   enabled: false,
-  allowedActors: [],
   engine: "codex",
-  ...triggers["github.issue-label"],
+  prompt: defaultPrompts["github.issue-label"],
 };
-function TriggerSummary({ trigger }: { trigger: RoutineSettings["trigger"] }) {
+/** The Trigger of a Routine being added. */
+type NewTrigger = {
+  type: RoutineTrigger["type"];
+  labels: string;
+  actors: string;
+  schedule: Schedule;
+};
+const emptyTrigger = (): NewTrigger => ({
+  type: "github.issue-label",
+  labels: "tailos:run",
+  actors: "",
+  schedule: defaultSchedule(),
+});
+function newTrigger(draft: NewTrigger): RoutineTrigger {
+  const { type } = draft;
+  if (type === "schedule") return { type, schedule: draft.schedule };
+  const allowedActors = parseActors(draft.actors);
+  return type === "github.issue-label"
+    ? { type, labels: parseLabels(draft.labels), allowedActors }
+    : { type, allowedActors };
+}
+function TriggerSummary({ trigger }: { trigger: RoutineTrigger }) {
   if (trigger.type === "schedule")
     return (
-      <p>
+      <li>
         {scheduleLabel(trigger.schedule)} · タイムゾーン{" "}
         {trigger.schedule.timeZone}
-      </p>
+      </li>
     );
-  return trigger.type === "github.issue-label" ? (
-    <p>ラベル: {trigger.label}</p>
-  ) : (
-    <p>{triggerChoices.find((choice) => choice.id === trigger.type)?.label}</p>
+  return (
+    <li>
+      {trigger.type === "github.issue-label"
+        ? `ラベル: ${trigger.labels.join(", ")}`
+        : triggerChoices.find((choice) => choice.id === trigger.type)
+            ?.label}{" "}
+      · 許可ユーザー: {trigger.allowedActors.join(", ")}
+    </li>
+  );
+}
+function TriggerSummaries({ triggers }: { triggers: RoutineTrigger[] }) {
+  return (
+    <ul className="space-y-1">
+      {triggers.map((trigger) => (
+        <TriggerSummary key={JSON.stringify(trigger)} trigger={trigger} />
+      ))}
+    </ul>
   );
 }
 export function RoutinePanel({ projectId }: { projectId: string }) {
@@ -147,10 +169,7 @@ function Snapshot({ settings }: { settings: RoutineSettings | null }) {
       <p>
         {settings.name} · {settings.enabled ? "有効" : "無効"}
       </p>
-      <TriggerSummary trigger={settings.trigger} />
-      {settings.trigger.type !== "schedule" && (
-        <p>許可ユーザー: {settings.allowedActors.join(", ")}</p>
-      )}
+      <TriggerSummaries triggers={settings.triggers} />
       <p>
         {agentEngineLabels[settings.engine]} · model: {settings.model ?? "既定"}{" "}
         · effort: {settings.effort ?? "既定"}
@@ -159,21 +178,68 @@ function Snapshot({ settings }: { settings: RoutineSettings | null }) {
     </div>
   );
 }
+function NewTriggerFields({
+  trigger,
+  onChange,
+}: {
+  trigger: NewTrigger;
+  onChange: (trigger: NewTrigger) => void;
+}) {
+  return (
+    <>
+      <Select
+        label="起動"
+        size="lg"
+        options={triggerChoices}
+        value={trigger.type}
+        onValueChange={(id) => {
+          const choice = triggerChoices.find((option) => option.id === id);
+          if (choice) onChange({ ...trigger, type: choice.id });
+        }}
+      />
+      {trigger.type === "github.issue-label" && (
+        <TextField
+          label="起動ラベル（カンマ区切り）"
+          isRequired
+          value={trigger.labels}
+          onChange={(labels) => onChange({ ...trigger, labels })}
+        />
+      )}
+      {trigger.type === "schedule" ? (
+        <ScheduleFields
+          schedule={trigger.schedule}
+          onChange={(schedule) => onChange({ ...trigger, schedule })}
+        />
+      ) : (
+        <TextField
+          label="起動を許可する GitHub ユーザー"
+          isRequired
+          value={trigger.actors}
+          onChange={(actors) => onChange({ ...trigger, actors })}
+          placeholder="login1, login2"
+        />
+      )}
+      <p className="text-sm text-muted-foreground">
+        起動の条件は、追加した後に Routine の詳細ページで増やせます。
+      </p>
+    </>
+  );
+}
 function RoutineEditor({ projectId }: { projectId: string }) {
   const client = useQueryClient();
   const list = useQuery(routinesQueryOptions(projectId));
   const [before, setBefore] = useState<number>();
   const history = useQuery(routineHistoryQueryOptions(projectId, before));
   const [editing, setEditing] = useState<Routine>();
-  const [settings, setSettings] = useState<RoutineSettings>(empty);
-  const [actors, setActors] = useState("");
+  const [settings, setSettings] = useState<CommonSettings>(empty);
+  const [trigger, setTrigger] = useState(emptyTrigger);
   const models = agentModels(settings.engine);
   const modelIds = models.map(({ model }) => model);
   const efforts = agentEfforts(settings.engine, settings.model);
   const reset = () => {
     setEditing(undefined);
     setSettings(empty);
-    setActors("");
+    setTrigger(emptyTrigger());
   };
   const invalidate = async () => {
     setBefore(undefined);
@@ -188,10 +254,7 @@ function RoutineEditor({ projectId }: { projectId: string }) {
         projectId,
         {
           ...settings,
-          allowedActors:
-            settings.trigger.type === "schedule"
-              ? []
-              : actors.split(/[,\s]+/).filter(Boolean),
+          triggers: editing ? editing.triggers : [newTrigger(trigger)],
         },
         editing,
       ),
@@ -304,11 +367,11 @@ function RoutineEditor({ projectId }: { projectId: string }) {
                     revision: _revision,
                     projectId: _projectId,
                     deletedAt: _deletedAt,
+                    triggers: _triggers,
                     ...value
                   } = item;
                   setEditing(item);
                   setSettings(value);
-                  setActors(item.allowedActors.join(", "));
                   save.reset();
                 }}
               >
@@ -370,64 +433,32 @@ function RoutineEditor({ projectId }: { projectId: string }) {
           value={settings.name}
           onChange={(name) => setSettings({ ...settings, name })}
         />
-        <Select
-          label="起動"
-          size="lg"
-          options={triggerChoices}
-          value={settings.trigger.type}
-          disabled={!!editing}
-          onValueChange={(id) => {
-            const choice = triggerChoices.find((option) => option.id === id);
-            if (choice?.id === "schedule") {
-              setSettings({
-                ...settings,
-                prompt: "",
-                trigger: {
-                  version: 1,
-                  type: "schedule",
-                  schedule: {
-                    frequency: "hourly",
-                    minute: 0,
-                    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-                  },
-                },
-              });
-              return;
-            }
-            if (choice) setSettings({ ...settings, ...triggers[choice.id] });
-          }}
-        />
-        {settings.trigger.type === "github.issue-label" && (
-          <TextField
-            label="起動ラベル"
-            isRequired
-            maxLength={50}
-            value={settings.trigger.label}
-            onChange={(label) =>
-              setSettings({
-                ...settings,
-                trigger: { version: 1, type: "github.issue-label", label },
-              })
-            }
-          />
-        )}
-        {settings.trigger.type === "schedule" ? (
-          <ScheduleFields
-            schedule={settings.trigger.schedule}
-            onChange={(schedule) =>
-              setSettings({
-                ...settings,
-                trigger: { version: 1, type: "schedule", schedule },
-              })
-            }
-          />
+        {editing ? (
+          <div className="space-y-1 text-sm">
+            <p>起動</p>
+            <TriggerSummaries triggers={editing.triggers} />
+            <p className="text-muted-foreground">
+              起動の条件は{" "}
+              <Link
+                className="underline"
+                href={routinePath(projectId, editing.id)}
+              >
+                Routine の詳細ページ
+              </Link>{" "}
+              で編集できます。
+            </p>
+          </div>
         ) : (
-          <TextField
-            label="起動を許可する GitHub ユーザー"
-            isRequired
-            value={actors}
-            onChange={setActors}
-            placeholder="login1, login2"
+          <NewTriggerFields
+            trigger={trigger}
+            onChange={(next) => {
+              if (next.type !== trigger.type)
+                setSettings({
+                  ...settings,
+                  prompt: defaultPrompts[next.type],
+                });
+              setTrigger(next);
+            }}
           />
         )}
         <TextArea

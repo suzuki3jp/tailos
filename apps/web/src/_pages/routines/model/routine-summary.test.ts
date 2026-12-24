@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { modelLabel, triggerCondition, triggerEvent } from "./routine-summary";
+import { modelLabel, triggerConditions, triggerEvent } from "./routine-summary";
 
 test("shows the model and effort, naming the provider when it picks the model", () => {
   expect(
@@ -8,22 +8,22 @@ test("shows the model and effort, naming the provider when it picks the model", 
   expect(modelLabel({ engine: "claude" })).toBe("Claude default / default");
 });
 
-test("describes each trigger by its GitHub event and condition", () => {
+test("describes each trigger by its GitHub event and conditions", () => {
   const label = {
-    version: 1,
-    type: "github.issue-label",
-    label: "tailos:run",
-  } as const;
+    type: "github.issue-label" as const,
+    labels: ["tailos:run", "urgent"],
+    allowedActors: ["alice"],
+  };
   const comment = {
-    version: 1,
-    type: "github.issue-comment",
-  } as const;
-  expect([triggerEvent(label), triggerCondition(label)]).toEqual([
+    type: "github.issue-comment" as const,
+    allowedActors: ["alice"],
+  };
+  expect([triggerEvent(label), triggerConditions(label)]).toEqual([
     "labeled",
-    "tailos:run",
+    ["tailos:run", "urgent"],
   ]);
-  expect([triggerEvent(comment), triggerCondition(comment)]).toEqual([
+  expect([triggerEvent(comment), triggerConditions(comment)]).toEqual([
     "commented",
-    undefined,
+    [],
   ]);
 });

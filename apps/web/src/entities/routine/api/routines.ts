@@ -9,6 +9,9 @@ export type Routine = InferResponseType<
   200
 >["routines"][number];
 
+/** One of what starts a Routine: a GitHub event or a schedule. */
+export type RoutineTrigger = Routine["triggers"][number];
+
 export const routinesKey = (projectId: string) => [
   "project-routines",
   projectId,

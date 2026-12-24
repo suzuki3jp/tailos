@@ -23,7 +23,7 @@ export function MobileNavigation({ children }: { children: ReactNode }) {
         description="Open a Tailos page."
         hideHeading
         showCloseButton={false}
-        className="w-60 gap-0 overflow-y-hidden bg-sidebar"
+        className="w-60 gap-0 bg-sidebar"
         onClick={(event) => {
           if (
             event.target instanceof Element &&

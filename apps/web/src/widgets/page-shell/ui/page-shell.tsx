@@ -98,7 +98,7 @@ function Sidebar({
           </Link>
         </div>
       </nav>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div className="min-h-24 flex-1 overflow-y-auto overscroll-contain">
         <SidebarProjects activeSessionId={activeSessionId} />
         <SidebarRecentSessions activeSessionId={activeSessionId} />
       </div>
@@ -140,7 +140,7 @@ export function PageShell({
       </a>
       <aside
         aria-label="Project sidebar"
-        className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex"
+        className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex"
       >
         <Sidebar {...navigation} />
       </aside>

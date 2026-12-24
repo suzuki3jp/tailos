@@ -263,6 +263,25 @@ test("owned Routine CRUD uses revisions, retains deleted history, and rolls back
     ),
   ).toEqual([null, "New", "Build"]);
 });
+test("a comment Trigger is stored with the command older code requires, and read without it", async (t) => {
+  const db = await createTestDb(t);
+  const { project } = await d1Projects(db).create(settings, owner);
+  const trigger = { version: 1, type: "github.issue-comment" } as const;
+  const store = d1Routines(db);
+  const saved = await store.save(owner, project.id, {
+    ...routineSettings,
+    trigger,
+  });
+  expect(saved?.trigger).toEqual(trigger);
+  expect((await store.list(owner, project.id))?.[0]?.trigger).toEqual(trigger);
+  const config = await db
+    .prepare("SELECT config FROM routines")
+    .first<string>("config");
+  expect(JSON.parse(config ?? "null").trigger).toEqual({
+    ...trigger,
+    command: "plan",
+  });
+});
 test("label dispatch isolates matching Routines, snapshots options, replays after deletion, and queues within one Routine's Session", async (t) => {
   const db = await createTestDb(t);
   const projects = d1Projects(db);

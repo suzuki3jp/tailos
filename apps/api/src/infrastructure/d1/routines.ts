@@ -12,6 +12,7 @@ import {
   type Routine,
   type RoutineStore,
   type RoutineChange,
+  type RoutineSettings,
 } from "@/application/routines/routines.ts";
 
 type Row = {
@@ -29,6 +30,18 @@ const parse = (row: Row): Routine =>
     revision: row.revision,
     deletedAt: row.deleted_at,
   });
+
+/**
+ * Keeps the command a comment Trigger no longer has: code from before it was
+ * removed, still running in a Preview or after a rollback, cannot read a
+ * Project's Routines without it. Reading drops it.
+ */
+const storedConfig = (settings: RoutineSettings) =>
+  JSON.stringify(
+    settings.trigger.type === "github.issue-comment"
+      ? { ...settings, trigger: { ...settings.trigger, command: "plan" } }
+      : settings,
+  );
 
 export async function scheduledRoutineCandidates(
   db: D1Database,
@@ -85,7 +98,7 @@ export function d1Routines(db: D1Database): RoutineStore {
       const settings = v.parse(routineSettings, input);
       const now = Date.now();
       const id = current?.id ?? crypto.randomUUID();
-      const config = JSON.stringify(settings);
+      const config = storedConfig(settings);
       const row = current
         ? await db
             .prepare(`UPDATE routines SET config = ?, revision = revision + 1, updated_at = ?, updated_by = ?

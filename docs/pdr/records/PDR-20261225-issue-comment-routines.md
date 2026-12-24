@@ -41,7 +41,7 @@ Tailos は「計画」という機能を持たない。`@tailos plan` のコマ�
 
 - 次のコメントでは起動しない: 編集と削除、closed の Issue、許可ユーザー以外の投稿、Bot の投稿。PR 上のコメントは [PR のイベントの判断](PDR-20261208-pr-review-triggers.md) に従う。
 - **Bot を除く理由:** Tailos は Turn ごとに状態コメントを Issue に投稿し、Agent も gh で返信する。どちらも Bot の投稿なので、Bot で起動すると、自分のコメントで起動し続ける。PR のコメントと違い、許可リストに Bot を書いても起動しない。
-- **既存の計画の Routine:** 利用者の Routine としてそのまま残し、名前・プロンプト・許可ユーザー・有効か無効かを書き換えない。保存済みの Trigger と変更履歴にある `command` は、読み込むときに無視する。有効なら、以後は `@tailos` のないコメントでも起動する。
+- **既存の計画の Routine:** 利用者の Routine としてそのまま残し、名前・プロンプト・許可ユーザー・有効か無効かを書き換えない。保存済みの Trigger と変更履歴にある `command` は、読み込むときに無視する。変更前のコードは `command` のない Trigger を読めず、その Project の Routine をすべて扱えなくなるため、ロールバックや公開中の Preview に備えて、保存するときは `command: "plan"` を付けたままにする。有効なら、以後は `@tailos` のないコメントでも起動する。
 - **計画の旧既定プロンプト:** Session に残っている古い計画の指示を、実行時に新しい文へ差し替えることをやめる。保存された指示のまま続ける。
 - **案内:** 送信待ちの案内は送らない。`issue_guidance` テーブルは、参照するコードが本番と公開中の Preview からなくなった後の migration で削除する。
 - 過去の計画の Run の結果は、今までどおり画面に表示する。
@@ -52,6 +52,7 @@ Tailos は「計画」という機能を持たない。`@tailos plan` のコマ�
 - [Turn の権限の判断](PDR-20261217-turn-permissions-container.md): 計画の進め方を既定のプロンプトに置くこと、`@tailos plan` のコマンド語と起動の規則を変えないこと、既定の計画プロンプトについての未決事項。
 - [実行モデルの判断](PDR-20261129-execution-model-no-modes.md): `@tailos plan` を Routine の例とする記述。
 - [Project の編集項目の判断](PDR-20261124-project-settings-routine-actors.md): 計画のコマンド語を Routine に保存する記述。
+- [Home からの開始の判断](PDR-20261129-home-message-start-no-modes.md): Issue のコメントでの起動を `@tailos plan` の計画会話とする記述と、計画会話の挙動を変更しないという記述。
 - [Routine の編集の判断](PDR-20261219-routine-edit-modal.md) と [Routine の閲覧の判断](PDR-20261128-routine-pages.md): コメントのコマンドの表示と、`plan` のまま変えられないという記述。
 
 ## 選択肢と影響

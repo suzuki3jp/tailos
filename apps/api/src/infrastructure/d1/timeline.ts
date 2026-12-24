@@ -16,6 +16,7 @@ import {
   timelineObservation,
   type TimelineReader,
 } from "@/application/sessions/timeline.ts";
+import type { RunReads } from "@/application/inspection/inspection.ts";
 import type { RunArtifactsBucket } from "@/bindings.ts";
 
 export function timelineNotification(db: D1Database, runId: string) {
@@ -338,6 +339,54 @@ export function d1Timeline(
       const input = await body(row.inputArtifact, row.inputEvent);
       const output = await body(row.outputArtifact, row.outputEvent);
       return { input, output, expired: false };
+    },
+  };
+}
+
+/**
+ * One Run's part of the Session's timeline, for its owner. A page continues
+ * from `first_cursor`, where an item stays when its result arrives.
+ */
+export function d1RunLog(
+  db: D1Database,
+  bucket?: RunArtifactsBucket,
+): Pick<RunReads, "log" | "logItem"> {
+  return {
+    async log(ownerId, runId, after, limit) {
+      const now = Date.now();
+      const run = await db
+        .prepare(
+          `SELECT r.session_id AS sessionId FROM runs r JOIN sessions s ON s.id = r.session_id WHERE r.id = ? AND s.owner_id = ?`,
+        )
+        .bind(runId, ownerId)
+        .first<{ sessionId: string }>();
+      if (!run) return null;
+      const { results } = await db
+        .prepare(`SELECT ${itemSelect}, i.first_cursor AS firstCursor FROM session_activity_items i
+          WHERE i.session_id = ? AND i.run_id = ? AND i.expires_at > ? AND i.first_cursor > ?
+          ORDER BY i.first_cursor LIMIT ?`)
+        .bind(now, now, run.sessionId, runId, now, after, limit + 1)
+        .all();
+      const page = results.slice(0, limit);
+      return {
+        items: readItems(page),
+        next:
+          results.length > limit
+            ? v.parse(v.object({ firstCursor: v.number() }), page.at(-1))
+                .firstCursor
+            : null,
+      };
+    },
+    async logItem(ownerId, itemId) {
+      const item = await db
+        .prepare(
+          `SELECT i.session_id AS sessionId FROM session_activity_items i JOIN sessions s ON s.id = i.session_id WHERE i.id = ? AND s.owner_id = ?`,
+        )
+        .bind(itemId, ownerId)
+        .first<{ sessionId: string }>();
+      return item
+        ? d1Timeline(db, bucket).output(item.sessionId, itemId)
+        : null;
     },
   };
 }

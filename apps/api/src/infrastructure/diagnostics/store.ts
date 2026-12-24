@@ -416,7 +416,9 @@ export function diagnosticReader(
       if (row.expiresAt <= Date.now())
         return new Response(null, { status: 410 });
       const object = await bucket?.get(row.objectKey);
-      if (!object) return null;
+      // Recorded, but its file is missing.
+      if (!object)
+        return Response.json({ error: "not_found" }, { status: 404 });
       const content = await object.text();
       if ((await digestDiagnostic(content)) !== row.digest)
         throw new Error("Diagnostic artifact corrupt");

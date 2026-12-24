@@ -63,6 +63,15 @@ export function d1Routines(db: D1Database): RoutineStore {
         .all<Row>();
       return rows.results.map(parse);
     },
+    async find(ownerId, id) {
+      const row = await db
+        .prepare(
+          "SELECT r.* FROM routines r JOIN projects p ON p.id = r.project_id WHERE r.id = ? AND p.owner_id = ?",
+        )
+        .bind(id, ownerId)
+        .first<Row>();
+      return row ? parse(row) : null;
+    },
     async candidates(projectId) {
       const rows = await db
         .prepare(
@@ -108,13 +117,13 @@ export function d1Routines(db: D1Database): RoutineStore {
         .first();
       return row !== null;
     },
-    async history(ownerId, projectId, before) {
+    async history(ownerId, projectId, before, limit = 50) {
       if (!(await owned(ownerId, projectId, true))) return null;
       const rows = await db
         .prepare(
-          `SELECT c.* FROM routine_changes c JOIN routines r ON r.id = c.routine_id WHERE r.project_id = ? AND c.id < ? ORDER BY c.id DESC LIMIT 51`,
+          `SELECT c.* FROM routine_changes c JOIN routines r ON r.id = c.routine_id WHERE r.project_id = ? AND c.id < ? ORDER BY c.id DESC LIMIT ?`,
         )
-        .bind(projectId, before ?? Number.MAX_SAFE_INTEGER)
+        .bind(projectId, before ?? Number.MAX_SAFE_INTEGER, limit + 1)
         .all<{
           id: number;
           routine_id: string;
@@ -123,21 +132,23 @@ export function d1Routines(db: D1Database): RoutineStore {
           before_config: string | null;
           after_config: string | null;
         }>();
-      const changes: RoutineChange[] = rows.results.slice(0, 50).map((row) => ({
-        id: row.id,
-        routineId: row.routine_id,
-        actorId: row.actor_id,
-        createdAt: row.created_at,
-        before: row.before_config
-          ? v.parse(routineSettings, JSON.parse(row.before_config))
-          : null,
-        after: row.after_config
-          ? v.parse(routineSettings, JSON.parse(row.after_config))
-          : null,
-      }));
+      const changes: RoutineChange[] = rows.results
+        .slice(0, limit)
+        .map((row) => ({
+          id: row.id,
+          routineId: row.routine_id,
+          actorId: row.actor_id,
+          createdAt: row.created_at,
+          before: row.before_config
+            ? v.parse(routineSettings, JSON.parse(row.before_config))
+            : null,
+          after: row.after_config
+            ? v.parse(routineSettings, JSON.parse(row.after_config))
+            : null,
+        }));
       return {
         changes,
-        nextCursor: rows.results.length > 50 ? changes.at(-1)!.id : null,
+        nextCursor: rows.results.length > limit ? changes.at(-1)!.id : null,
       };
     },
   };

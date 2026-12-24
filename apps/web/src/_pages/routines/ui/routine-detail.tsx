@@ -124,7 +124,7 @@ export function RoutineDetail({ projectId, routineId }: Props) {
       routine: Routine;
       enabled: boolean;
     }) => setRoutineEnabled(projectId, routine, enabled),
-    onSuccess: () =>
+    onSettled: () =>
       client.invalidateQueries({ queryKey: routinesKey(projectId) }),
   });
   if (routines.isPending)

@@ -7,13 +7,15 @@ import type {
   IssueResult,
 } from "@/application/routines/dispatch-issue.ts";
 import {
-  routine,
   routineSettings,
   type Routine,
   type RoutineStore,
   type RoutineChange,
-  type RoutineSettings,
 } from "@/application/routines/routines.ts";
+import {
+  readSettings,
+  storedConfig,
+} from "@/application/routines/single-trigger.ts";
 
 type Row = {
   id: string;
@@ -22,26 +24,13 @@ type Row = {
   revision: number;
   deleted_at: number | null;
 };
-const parse = (row: Row): Routine =>
-  v.parse(routine, {
-    ...v.parse(routineSettings, JSON.parse(row.config)),
-    id: row.id,
-    projectId: row.project_id,
-    revision: row.revision,
-    deletedAt: row.deleted_at,
-  });
-
-/**
- * Keeps the command a comment Trigger no longer has: code from before it was
- * removed, still running in a Preview or after a rollback, cannot read a
- * Project's Routines without it. Reading drops it.
- */
-const storedConfig = (settings: RoutineSettings) =>
-  JSON.stringify(
-    settings.trigger.type === "github.issue-comment"
-      ? { ...settings, trigger: { ...settings.trigger, command: "plan" } }
-      : settings,
-  );
+const parse = (row: Row): Routine => ({
+  ...readSettings(row.config),
+  id: row.id,
+  projectId: row.project_id,
+  revision: row.revision,
+  deletedAt: row.deleted_at,
+});
 
 export async function scheduledRoutineCandidates(
   db: D1Database,
@@ -52,7 +41,10 @@ export async function scheduledRoutineCandidates(
       WHERE p.deleted_at IS NULL AND r.deleted_at IS NULL
       AND r.updated_at <= ?
       AND json_extract(r.config, '$.enabled') = 1
-      AND json_extract(r.config, '$.trigger.type') = 'schedule'`)
+      AND (json_extract(r.config, '$.trigger.type') = 'schedule' OR EXISTS (
+        SELECT 1 FROM json_each(r.config, '$.triggers')
+        WHERE json_extract(value, '$.type') = 'schedule'
+      ))`)
     .bind(scheduledAt)
     .all<Row>();
   return rows.results.map(parse);
@@ -152,12 +144,8 @@ export function d1Routines(db: D1Database): RoutineStore {
           routineId: row.routine_id,
           actorId: row.actor_id,
           createdAt: row.created_at,
-          before: row.before_config
-            ? v.parse(routineSettings, JSON.parse(row.before_config))
-            : null,
-          after: row.after_config
-            ? v.parse(routineSettings, JSON.parse(row.after_config))
-            : null,
+          before: row.before_config ? readSettings(row.before_config) : null,
+          after: row.after_config ? readSettings(row.after_config) : null,
         }));
       return {
         changes,

@@ -25,12 +25,12 @@ test("starts a new Session for each scheduled occurrence and lists it under its 
   const settings: RoutineSettings = {
     name: "Hourly check",
     enabled: true,
-    trigger: {
-      version: 1,
-      type: "schedule",
-      schedule: { frequency: "hourly", minute: 15, timeZone: "UTC" },
-    },
-    allowedActors: [],
+    triggers: [
+      {
+        type: "schedule",
+        schedule: { frequency: "hourly", minute: 15, timeZone: "UTC" },
+      },
+    ],
     engine: "codex",
     prompt: "Summarize repository activity.",
   };
@@ -113,4 +113,54 @@ test("starts a new Session for each scheduled occurrence and lists it under its 
   expect(
     await d1Sessions(db).list(owner, 10, undefined, project.id, routine.id),
   ).toHaveLength(2);
+});
+
+test("a Routine with several schedules starts once when more than one is due", async (t) => {
+  const db = await createTestDb(t);
+  const owner = crypto.randomUUID();
+  const projects = d1Projects(db);
+  const { project } = await projects.create(
+    {
+      name: "Project",
+      repository: "owner/repo",
+      repositoryId: 42,
+      installationId: 19,
+      maxRunMinutes: 2,
+    },
+    owner,
+  );
+  await d1Routines(db).save(owner, project.id, {
+    name: "Checks",
+    enabled: true,
+    triggers: [
+      { type: "github.issue-comment", allowedActors: ["alice"] },
+      {
+        type: "schedule",
+        schedule: { frequency: "hourly", minute: 0, timeZone: "UTC" },
+      },
+      {
+        type: "schedule",
+        schedule: { frequency: "daily", hour: 9, timeZone: "UTC" },
+      },
+    ],
+    engine: "codex",
+    prompt: "Summarize repository activity.",
+  });
+  const day = 24 * 3_600_000;
+  const nine = Math.floor(Date.now() / day + 1) * day + 9 * 3_600_000;
+  const start = vi.fn(async (_runId: string) => {});
+  const dispatch = (at: number) =>
+    dispatchScheduledRoutines(at, {
+      candidates: (scheduledAt) => scheduledRoutineCandidates(db, scheduledAt),
+      projects: () => projects.list(),
+      defaultBranch: async () => "main",
+      admit: (input) => admitTrigger(db, input),
+      start,
+    });
+  await dispatch(nine);
+  expect(start).toHaveBeenCalledTimes(1);
+  await dispatch(nine + 30 * 60_000);
+  expect(start).toHaveBeenCalledTimes(1);
+  await dispatch(nine + 3_600_000);
+  expect(start).toHaveBeenCalledTimes(2);
 });

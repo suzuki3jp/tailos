@@ -31,7 +31,6 @@ export async function admitTrigger(
   const routineCurrent = `(? IS NULL OR EXISTS (
     SELECT 1 FROM routines WHERE id = ? AND revision = ? AND project_id = ?
       AND deleted_at IS NULL AND json_extract(config, '$.enabled') = 1
-      AND json_extract(config, '$.trigger.type') = 'schedule'
   ))`;
   const current = [
     input.projectRevision ?? null,

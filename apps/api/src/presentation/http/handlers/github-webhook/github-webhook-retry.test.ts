@@ -41,11 +41,11 @@ async function fixture(t: TestContext, kind: Kind, change: Change) {
   const routine = await routines.save(owner, project.project.id, {
     name: kind === "label" ? "Implementation" : "Comments",
     enabled: true,
-    trigger:
+    triggers: [
       kind === "label"
-        ? { version: 1, type: "github.issue-label", label: "tailos:run" }
-        : { version: 1, type: "github.issue-comment" },
-    allowedActors,
+        ? { type: "github.issue-label", labels: ["tailos:run"], allowedActors }
+        : { type: "github.issue-comment", allowedActors },
+    ],
     engine: "codex",
     prompt: kind === "label" ? implementationPrompt : commentPrompt,
   });
@@ -62,19 +62,21 @@ async function fixture(t: TestContext, kind: Kind, change: Change) {
         {
           name: routine!.name,
           enabled: routine!.enabled,
-          trigger: routine!.trigger,
-          allowedActors: routine!.allowedActors,
           prompt: routine!.prompt,
           engine: routine!.engine,
-          ...(change === "actor"
-            ? { allowedActors: ["someone-else"] }
-            : {
-                trigger: {
-                  version: 1,
-                  type: "github.issue-label",
-                  label: "new-label",
-                },
-              }),
+          triggers:
+            change === "actor"
+              ? routine!.triggers.map((trigger) => ({
+                  ...trigger,
+                  allowedActors: ["someone-else"],
+                }))
+              : [
+                  {
+                    type: "github.issue-label",
+                    labels: ["new-label"],
+                    allowedActors,
+                  },
+                ],
         },
         { id: routine!.id, revision: 1 },
       );

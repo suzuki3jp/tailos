@@ -29,8 +29,7 @@ async function fixture(t: TestContext) {
   const routine = (await d1Routines(db).save(owner, project.project.id, {
     name: "Comments",
     enabled: true,
-    trigger: { version: 1, type: "github.issue-comment" },
-    allowedActors: ["allowed"],
+    triggers: [{ type: "github.issue-comment", allowedActors: ["allowed"] }],
     engine: "codex",
     prompt: "Answer the comment.",
   }))!;
@@ -195,8 +194,7 @@ test("migration gives each Project a plan Routine and keeps started planning con
     expect.objectContaining({
       name: "Issue planning",
       enabled: true,
-      trigger: { version: 1, type: "github.issue-comment" },
-      allowedActors: ["planner"],
+      triggers: [{ type: "github.issue-comment", allowedActors: ["planner"] }],
       engine: "codex",
       prompt: expect.stringContaining("Plan the GitHub issue"),
     }),

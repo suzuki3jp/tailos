@@ -260,7 +260,9 @@ test("lists only the Sessions a Routine keeps for the owner", async (t) => {
         ["older", operator.id, 10],
         ["newer", operator.id, 20],
         ["other-routine", operator.id, 30],
-        ["unlinked", operator.id, 40],
+        ["unlinked", operator.id, 15],
+        ["scheduled", operator.id, 40],
+        ["unlinked-older", operator.id, 5],
         ["foreign", "other-owner", 50],
       ] as const
     ).map(([id, owner, time]) =>
@@ -285,6 +287,19 @@ test("lists only the Sessions a Routine keeps for the owner", async (t) => {
         .bind(owner, projectId, routine, issue, session),
     ),
   ]);
+  await db.batch([
+    db.prepare(
+      "INSERT INTO session_messages (id, session_id, seq, author_kind, body, created_at) VALUES ('scheduled-prompt', 'scheduled', 1, 'automation', 'Prompt', 40)",
+    ),
+    db.prepare(
+      "INSERT INTO runs (id, session_id, start_message_id, status, execution_context, deadline_at, created_at) VALUES ('scheduled-run', 'scheduled', 'scheduled-prompt', 'succeeded', '{}', 99, 40)",
+    ),
+    db
+      .prepare(
+        "INSERT INTO trigger_events (id, run_id, source, idempotency_key, disposition, received_at, routine_id) VALUES ('scheduled-event', 'scheduled-run', 'schedule', 'scheduled', 'started', 40, ?)",
+      )
+      .bind(routineId),
+  ]);
   const send = (query: string) =>
     app.request(
       `${env.TAILOS_PUBLIC_ORIGIN}/v1/projects/${projectId}/sessions${query}`,
@@ -294,6 +309,9 @@ test("lists only the Sessions a Routine keeps for the owner", async (t) => {
   for (const query of [
     "?routineId=",
     "?routineId=not-a-uuid",
+    "?excludeRoutine=false",
+    "?excludeRoutine=true&excludeRoutine=true",
+    `?routineId=${routineId}&excludeRoutine=true`,
     `?routineId=${routineId}&routineId=${routineId}`,
   ])
     expect((await send(query)).status, query).toBe(400);
@@ -301,8 +319,42 @@ test("lists only the Sessions a Routine keeps for the owner", async (t) => {
     pageSchema,
     await (await send(`?limit=10&routineId=${routineId}`)).json(),
   );
-  expect(page.items.map((item) => item.id)).toEqual(["newer", "older"]);
+  expect(page.items.map((item) => item.id)).toEqual([
+    "scheduled",
+    "newer",
+    "older",
+  ]);
   expect(page.nextCursor).toBeNull();
+  for (const path of ["/v1/sessions", `/v1/projects/${projectId}/sessions`]) {
+    const list = async (query: string) =>
+      v.parse(
+        pageSchema,
+        await (
+          await app.request(
+            `${env.TAILOS_PUBLIC_ORIGIN}${path}${query}`,
+            { headers: { Cookie: operator.cookie } },
+            env,
+          )
+        ).json(),
+      );
+    const filtered = await list("?excludeRoutine=true&limit=1");
+    expect(filtered.items.map((item) => item.id)).toEqual(["unlinked"]);
+    expect(filtered.nextCursor).toBeTypeOf("string");
+    const next = await list(
+      `?excludeRoutine=true&limit=1&cursor=${filtered.nextCursor}`,
+    );
+    expect(next.items.map((item) => item.id)).toEqual(["unlinked-older"]);
+    expect(next.nextCursor).toBeNull();
+    const all = await list("");
+    expect(all.items.map((item) => item.id)).toEqual([
+      "scheduled",
+      "other-routine",
+      "newer",
+      "unlinked",
+      "older",
+      "unlinked-older",
+    ]);
+  }
 });
 
 test("only the owner can mark the displayed session version as seen", async (t) => {

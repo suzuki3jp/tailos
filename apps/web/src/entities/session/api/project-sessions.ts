@@ -21,7 +21,10 @@ export function projectSessionsQueryOptions(projectId: string, client = api) {
       const response = await client.projects[":projectId"].sessions.$get(
         {
           param: { projectId },
-          query: { limit: String(PROJECT_SESSIONS_LIMIT) },
+          query: {
+            limit: String(PROJECT_SESSIONS_LIMIT),
+            excludeRoutine: "true",
+          },
         },
         { init: { signal } },
       );

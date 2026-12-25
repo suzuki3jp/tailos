@@ -107,13 +107,21 @@ export function createSessionRoutes<Detail>(
 
   const userSessionRoutes = new Hono<OperatorEnv>()
     .use("*", operatorAuth)
-    .get("/", async (c) => {
-      const input = sessionListInput(new URL(c.req.url).searchParams);
-      if (!input) return c.json({ error: "invalid_input" as const }, 400);
-      return c.json(
-        await listSessions(store(c.env), c.var.operatorUserId, input),
-      );
-    })
+    .get(
+      "/",
+      validator(
+        "query",
+        (query: { cursor?: string; limit?: string; excludeRoutine?: "true" }) =>
+          query,
+      ),
+      async (c) => {
+        const input = sessionListInput(new URL(c.req.url).searchParams);
+        if (!input) return c.json({ error: "invalid_input" as const }, 400);
+        return c.json(
+          await listSessions(store(c.env), c.var.operatorUserId, input),
+        );
+      },
+    )
     .post(
       "/:id/seen",
       bodyLimit({ maxSize: 1024 }),
@@ -235,8 +243,12 @@ export function createSessionRoutes<Detail>(
       operatorAuth,
       validator(
         "query",
-        (query: { limit?: string; cursor?: string; routineId?: string }) =>
-          query,
+        (query: {
+          limit?: string;
+          cursor?: string;
+          routineId?: string;
+          excludeRoutine?: "true";
+        }) => query,
       ),
       async (c) => {
         // Preserve repeated keys so the shared parser can reject them.
@@ -247,6 +259,7 @@ export function createSessionRoutes<Detail>(
         if (
           !input ||
           !projectId ||
+          (input.excludeRoutine && routineIds.length > 0) ||
           routineIds.length > 1 ||
           routineIds.some((id) => !v.safeParse(routineId, id).success)
         )

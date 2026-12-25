@@ -13,16 +13,31 @@ export class AccountSessionsError extends Error {
   }
 }
 
+/** The account sidebar lists Sessions created outside Routines. */
+export function sidebarSessionsQueryOptions(client = api) {
+  return accountSessionsQueryOptions(client, true);
+}
+
 /** The account's Sessions, most recently updated first. */
-export function accountSessionsQueryOptions(client = api) {
+export function accountSessionsQueryOptions(
+  client = api,
+  excludeRoutine = false,
+) {
   return infiniteQueryOptions({
-    queryKey: ["sessions", "account-list"],
+    queryKey: excludeRoutine
+      ? ["sessions", "account-list", "exclude-routine"]
+      : ["sessions", "account-list"],
     refetchOnMount: false,
     retryOnMount: false,
     initialPageParam: "",
     queryFn: async ({ signal, pageParam }) => {
       const response = await client.sessions.$get(
-        { query: pageParam ? { cursor: pageParam } : {} },
+        {
+          query: {
+            cursor: pageParam || undefined,
+            excludeRoutine: excludeRoutine ? "true" : undefined,
+          },
+        },
         { init: { signal } },
       );
       if (!response.ok) throw new AccountSessionsError(response.status);

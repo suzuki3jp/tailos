@@ -37,7 +37,7 @@ function EditRoutineForm({
   );
 }
 
-/** Edits a Routine's name, instructions, model and Trigger. */
+/** Edits a Routine's name, instructions, model and Triggers. */
 export function EditRoutineModal({
   projectId,
   routine,

@@ -12,10 +12,8 @@ import {
   type RoutineStore,
   type RoutineChange,
 } from "@/application/routines/routines.ts";
-import {
-  readSettings,
-  storedConfig,
-} from "@/application/routines/single-trigger.ts";
+import { mergeTriggers } from "@/application/routines/merge-triggers.ts";
+import { readSettings } from "@/application/routines/single-trigger.ts";
 
 type Row = {
   id: string;
@@ -87,10 +85,13 @@ export function d1Routines(db: D1Database): RoutineStore {
       return rows.results.map(parse);
     },
     async save(ownerId, projectId, input, current) {
-      const settings = v.parse(routineSettings, input);
+      const settings = v.parse(routineSettings, {
+        ...input,
+        triggers: mergeTriggers(input.triggers),
+      });
       const now = Date.now();
       const id = current?.id ?? crypto.randomUUID();
-      const config = storedConfig(settings);
+      const config = JSON.stringify(settings);
       const row = current
         ? await db
             .prepare(`UPDATE routines SET config = ?, revision = revision + 1, updated_at = ?, updated_by = ?

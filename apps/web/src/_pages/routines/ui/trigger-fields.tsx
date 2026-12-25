@@ -1,11 +1,10 @@
 "use client";
 
 import { IconBrandGithub, IconRepeat } from "@tabler/icons-react";
-import type { Schedule } from "@/entities/routine";
+import { requireLabels, type Schedule } from "@/entities/routine";
 import { Select, TextField } from "@/shared/ui/design-systems";
 import {
   requireActors,
-  requireText,
   type GithubEvent,
   type TriggerDraft,
 } from "../model/routine-form";
@@ -199,15 +198,14 @@ export function TriggerFields({
         <div className="flex flex-wrap items-start gap-3">
           {trigger.event === "github.issue-label" && (
             <TextField
-              label="Label"
+              label="Labels"
               size="sm"
               isRequired
-              maxLength={50}
-              validate={requireText("Enter a label.")}
-              placeholder="tailos:run"
+              validate={requireLabels}
+              placeholder="Comma-separated values"
               className="w-48.5"
-              value={trigger.label}
-              onChange={(label) => onChange({ ...trigger, label })}
+              value={trigger.labels}
+              onChange={(labels) => onChange({ ...trigger, labels })}
             />
           )}
           <TextField

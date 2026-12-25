@@ -2,7 +2,6 @@ import {
   implementationPrompt,
   routineSettings,
 } from "@/application/routines/routines.ts";
-import { storedConfig } from "@/application/routines/single-trigger.ts";
 import type { D1Database } from "@cloudflare/workers-types";
 import * as v from "valibot";
 import {
@@ -281,7 +280,7 @@ export function d1Projects(db: D1Database): ProjectStore {
               .bind(
                 project.id,
                 project.id,
-                storedConfig(settings),
+                JSON.stringify(settings),
                 now,
                 now,
                 actorId,

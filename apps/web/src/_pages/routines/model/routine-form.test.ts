@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
-import type { Routine } from "@/entities/routine";
+import { requireLabels, type Routine } from "@/entities/routine";
 import {
   emptyRoutineDraft,
+  emptyTriggerDraft,
   isDraftChanged,
   isRoutineChanged,
-  parseActors,
   requireActors,
   requireText,
   routineDraft,
@@ -18,8 +18,13 @@ const routine: Routine = {
   deletedAt: null,
   name: "Implement Issue",
   enabled: true,
-  trigger: { version: 1, type: "github.issue-label", label: "tailos:run" },
-  allowedActors: ["alice", "bob"],
+  triggers: [
+    {
+      type: "github.issue-label",
+      labels: ["tailos:run", "help wanted"],
+      allowedActors: ["alice", "bob"],
+    },
+  ],
   prompt: "Implement the issue",
   engine: "codex",
   model: "gpt-6.1-sol",
@@ -41,7 +46,7 @@ test("saves an unedited Routine as it is, keeping whether it is enabled", () => 
   expect(isRoutineChanged(routine, draft)).toBe(false);
 });
 
-test("trims the name and label and splits the allowed actors", () => {
+test("trims the name and splits labels by commas and allowed actors also by spaces", () => {
   const draft = routineDraft(routine);
   const [first] = draft.triggers;
   if (!first) throw new Error("no trigger");
@@ -49,15 +54,23 @@ test("trims the name and label and splits the allowed actors", () => {
     ...draft,
     name: "  Build  ",
     triggers: [
-      { ...first, label: " build ", allowedActors: "carol,dave  eve" },
+      {
+        ...first,
+        labels: " build, help wanted ,,build",
+        allowedActors: "carol,dave  eve",
+      },
     ],
   });
   expect(settings).toMatchObject({
     name: "Build",
-    trigger: { type: "github.issue-label", label: "build" },
-    allowedActors: ["carol", "dave", "eve"],
+    triggers: [
+      {
+        type: "github.issue-label",
+        labels: ["build", "help wanted"],
+        allowedActors: ["carol", "dave", "eve"],
+      },
+    ],
   });
-  expect(parseActors(" , ")).toEqual([]);
 });
 
 test("switching to a schedule drops the allowed actors, and back restores them", () => {
@@ -68,27 +81,25 @@ test("switching to a schedule drops the allowed actors, and back restores them",
   expect(
     routineSettings(routine, { ...draft, triggers: [schedule] }),
   ).toMatchObject({
-    trigger: { type: "schedule", schedule: { frequency: "hourly", minute: 0 } },
-    allowedActors: [],
+    triggers: [
+      { type: "schedule", schedule: { frequency: "hourly", minute: 0 } },
+    ],
   });
   const back = { ...schedule, kind: "github" as const };
   expect(
     routineSettings(routine, { ...draft, triggers: [back] }),
-  ).toMatchObject({
-    trigger: { type: "github.issue-label", label: "tailos:run" },
-    allowedActors: ["alice", "bob"],
-  });
+  ).toMatchObject({ triggers: routine.triggers });
 });
 
 test("keeps the saved schedule and gives each GitHub event its own shape", () => {
   const scheduled: Routine = {
     ...routine,
-    trigger: {
-      version: 1,
-      type: "schedule",
-      schedule: { frequency: "daily", hour: 12, timeZone: "Asia/Tokyo" },
-    },
-    allowedActors: [],
+    triggers: [
+      {
+        type: "schedule",
+        schedule: { frequency: "daily", hour: 12, timeZone: "Asia/Tokyo" },
+      },
+    ],
   };
   const draft = routineDraft(scheduled);
   expect(isRoutineChanged(scheduled, draft)).toBe(false);
@@ -98,15 +109,13 @@ test("keeps the saved schedule and gives each GitHub event its own shape", () =>
     routineSettings(scheduled, {
       ...draft,
       triggers: [{ ...first, kind: "github", event, allowedActors: "alice" }],
-    }).trigger;
-  expect(github("github.issue-comment")).toEqual({
-    version: 1,
-    type: "github.issue-comment",
-  });
-  expect(github("github.pr-opened")).toEqual({
-    version: 1,
-    type: "github.pr-opened",
-  });
+    }).triggers;
+  expect(github("github.issue-comment")).toEqual([
+    { type: "github.issue-comment", allowedActors: ["alice"] },
+  ]);
+  expect(github("github.pr-opened")).toEqual([
+    { type: "github.pr-opened", allowedActors: ["alice"] },
+  ]);
 });
 
 test("notices a change of model or effort", () => {
@@ -120,6 +129,11 @@ test("refuses blank names and labels and allowed actors without a login", () => 
   expect(name(" Build ")).toBeNull();
   expect(requireActors(" , ")).toBe("Enter at least one GitHub login.");
   expect(requireActors("alice, ")).toBeNull();
+  expect(requireLabels(" , ")).toBe("Enter at least one label.");
+  expect(requireLabels(`build, ${"a".repeat(51)}`)).toBe(
+    "Each label can have up to 50 characters.",
+  );
+  expect(requireLabels("build, help wanted")).toBeNull();
 });
 
 test("a new Routine starts blank, and is saved enabled with what was entered", () => {
@@ -127,14 +141,14 @@ test("a new Routine starts blank, and is saved enabled with what was entered", (
   const [first] = blank.triggers;
   if (!first) throw new Error("no trigger");
   expect(blank).toMatchObject({ name: "", prompt: "" });
-  expect(first).toMatchObject({ label: "", allowedActors: "" });
+  expect(first).toMatchObject({ labels: "", allowedActors: "" });
   expect(isDraftChanged(blank, emptyRoutineDraft())).toBe(false);
 
   const entered = {
     ...blank,
     name: "Build",
     prompt: "Implement the issue",
-    triggers: [{ ...first, label: "build", allowedActors: "alice" }],
+    triggers: [{ ...first, labels: "build", allowedActors: "alice" }],
   };
   expect(isDraftChanged(blank, entered)).toBe(true);
   expect(routineSettings({ enabled: true }, entered)).toEqual({
@@ -142,7 +156,54 @@ test("a new Routine starts blank, and is saved enabled with what was entered", (
     enabled: true,
     prompt: "Implement the issue",
     engine: "codex",
-    trigger: { version: 1, type: "github.issue-label", label: "build" },
-    allowedActors: ["alice"],
+    triggers: [
+      {
+        type: "github.issue-label",
+        labels: ["build"],
+        allowedActors: ["alice"],
+      },
+    ],
   });
+});
+
+test("adding and removing a Trigger is a change, and saves the rest as they were", () => {
+  const draft = routineDraft(routine);
+  const added = {
+    ...draft,
+    triggers: [
+      ...draft.triggers,
+      {
+        ...emptyTriggerDraft(),
+        event: "github.issue-comment" as const,
+        allowedActors: "carol",
+      },
+    ],
+  };
+  expect(isRoutineChanged(routine, added)).toBe(true);
+  expect(routineSettings(routine, added).triggers).toEqual([
+    ...routine.triggers,
+    { type: "github.issue-comment", allowedActors: ["carol"] },
+  ]);
+  const removed = { ...added, triggers: added.triggers.slice(0, 1) };
+  expect(isRoutineChanged(routine, removed)).toBe(false);
+});
+
+test("splits saved comma-containing labels on save and treats backslashes literally", () => {
+  const saved: Routine = {
+    ...routine,
+    triggers: [
+      {
+        type: "github.issue-label",
+        labels: ["review\\, urgent"],
+        allowedActors: ["alice"],
+      },
+    ],
+  };
+  expect(routineSettings(saved, routineDraft(saved)).triggers).toEqual([
+    {
+      type: "github.issue-label",
+      labels: ["review\\", "urgent"],
+      allowedActors: ["alice"],
+    },
+  ]);
 });

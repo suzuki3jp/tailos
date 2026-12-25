@@ -14,8 +14,13 @@ const projectId = "00000000-0000-4000-8000-000000000001";
 const settings: RoutineSettings = {
   name: "Build",
   enabled: false,
-  trigger: { version: 1, type: "github.issue-label", label: "build" },
-  allowedActors: ["builder"],
+  triggers: [
+    {
+      type: "github.issue-label",
+      labels: ["build"],
+      allowedActors: ["builder"],
+    },
+  ],
   engine: "codex",
   prompt: "Implement the issue",
   model: "unknown-model",

@@ -3,9 +3,8 @@ import {
   currentInstructions,
   implementationPrompt,
   legacyImplementationPrompt,
-  type RoutineSettings,
 } from "./routines.ts";
-import { readSettings, storedConfig } from "./single-trigger.ts";
+import { readSettings } from "./single-trigger.ts";
 
 test("a Turn carrying an old default prompt gets the current one", () => {
   expect(currentInstructions(legacyImplementationPrompt)).toBe(
@@ -37,35 +36,35 @@ test("reads a comment Trigger saved with the removed command", () => {
   });
 });
 
-test("saves one Trigger in the shape the previous version reads, and more in the new one", () => {
-  const label = (...labels: string[]): RoutineSettings => ({
-    ...common,
-    triggers: [
-      { type: "github.issue-label", labels, allowedActors: ["octocat"] },
-    ],
-  });
-  expect(JSON.parse(storedConfig(label("build")))).toEqual({
-    ...common,
-    trigger: { version: 1, type: "github.issue-label", label: "build" },
-    allowedActors: ["octocat"],
-  });
-  for (const settings of [
-    label("build"),
-    label("build", "urgent"),
+test("reads settings saved with a single Trigger, and those with several as they are", () => {
+  const read = (settings: object) =>
+    readSettings(JSON.stringify({ ...common, ...settings })).triggers;
+  const schedule = { frequency: "daily", timeZone: "UTC", hour: 9 };
+  expect(
+    read({
+      trigger: { version: 1, type: "github.issue-label", label: "build" },
+      allowedActors: ["octocat"],
+    }),
+  ).toEqual([
     {
-      ...common,
-      triggers: [
-        ...label("build").triggers,
-        {
-          type: "schedule" as const,
-          schedule: {
-            frequency: "daily" as const,
-            timeZone: "UTC",
-            hour: 9,
-          },
-        },
-      ],
+      type: "github.issue-label",
+      labels: ["build"],
+      allowedActors: ["octocat"],
     },
-  ])
-    expect(readSettings(storedConfig(settings))).toEqual(settings);
+  ]);
+  expect(
+    read({
+      trigger: { version: 1, type: "schedule", schedule },
+      allowedActors: [],
+    }),
+  ).toEqual([{ type: "schedule", schedule }]);
+  const triggers = [
+    {
+      type: "github.issue-label",
+      labels: ["build", "urgent"],
+      allowedActors: ["octocat"],
+    },
+    { type: "schedule", schedule },
+  ];
+  expect(read({ triggers })).toEqual(triggers);
 });

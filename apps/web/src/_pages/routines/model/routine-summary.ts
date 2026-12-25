@@ -1,5 +1,5 @@
 import { agentEngineLabels } from "@tailos/core/models";
-import type { Routine } from "@/entities/routine";
+import type { Routine, RoutineTrigger } from "@/entities/routine";
 
 /** The model and effort, falling back to the provider's defaults. */
 export function modelLabel({
@@ -19,7 +19,7 @@ const triggerEvents = {
   "github.pr-comment-deleted": "comment deleted",
 } satisfies Record<GithubTrigger["type"], string>;
 
-type GithubTrigger = Exclude<Routine["trigger"], { type: "schedule" }>;
+type GithubTrigger = Exclude<RoutineTrigger, { type: "schedule" }>;
 
 export function triggerEvent(trigger: GithubTrigger) {
   return triggerEvents[trigger.type];
@@ -32,7 +32,7 @@ export function triggerSubject(trigger: GithubTrigger) {
     : "PR";
 }
 
-/** What narrows the event: the label. */
-export function triggerCondition(trigger: Routine["trigger"]) {
-  return trigger.type === "github.issue-label" ? trigger.label : undefined;
+/** What narrows the event: the labels, any one of which is enough. */
+export function triggerConditions(trigger: RoutineTrigger) {
+  return trigger.type === "github.issue-label" ? trigger.labels : [];
 }

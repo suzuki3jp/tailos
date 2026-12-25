@@ -20,12 +20,18 @@ export const currentInstructions = (instructions: string | undefined) =>
     ? implementationPrompt
     : instructions;
 export const label = v.pipe(v.string(), v.minLength(1), v.maxLength(50));
+/** How many labels, and how many users, one Trigger can hold. */
+export const maxTriggerItems = 100;
 /** What starts a Routine; each GitHub Trigger has its own allowed users. */
 const routineTrigger = v.variant("type", [
   v.strictObject({
     type: v.literal("github.issue-label"),
     /** Any one of these labels starts the Routine. */
-    labels: v.pipe(v.array(label), v.minLength(1), v.maxLength(100)),
+    labels: v.pipe(
+      v.array(label),
+      v.minLength(1),
+      v.maxLength(maxTriggerItems),
+    ),
     allowedActors,
   }),
   // A new comment on an issue. What to do with it is up to the prompt.
@@ -34,7 +40,7 @@ const routineTrigger = v.variant("type", [
   v.strictObject({ type: v.literal("schedule"), schedule }),
 ]);
 export type RoutineTrigger = v.InferOutput<typeof routineTrigger>;
-export const maxTriggers = 10;
+const maxTriggers = 10;
 const option = v.pipe(
   v.string(),
   v.trim(),
@@ -50,11 +56,7 @@ export const routineFields = {
   model: v.optional(option),
   effort: v.optional(option),
 };
-export const routineRevision = v.pipe(
-  v.number(),
-  v.safeInteger(),
-  v.minValue(1),
-);
+const revision = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
 export const routineSettings = v.strictObject({
   ...routineFields,
   triggers: v.pipe(
@@ -62,6 +64,10 @@ export const routineSettings = v.strictObject({
     v.minLength(1),
     v.maxLength(maxTriggers),
   ),
+});
+export const routineUpdate = v.strictObject({
+  ...routineSettings.entries,
+  revision,
 });
 export type RoutineSettings = v.InferOutput<typeof routineSettings>;
 export type Routine = RoutineSettings & {

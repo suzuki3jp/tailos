@@ -22,11 +22,10 @@ export function setRoutineEnabled(
   routine: Routine,
   enabled: boolean,
 ) {
-  const { name, trigger, allowedActors, prompt, engine, model, effort } =
-    routine;
+  const { name, triggers, prompt, engine, model, effort } = routine;
   return saveRoutine(
     projectId,
-    { name, trigger, allowedActors, prompt, engine, model, effort, enabled },
+    { name, triggers, prompt, engine, model, effort, enabled },
     routine,
   );
 }

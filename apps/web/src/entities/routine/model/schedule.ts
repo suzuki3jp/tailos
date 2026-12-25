@@ -1,9 +1,18 @@
-import type { Routine } from "../api/routines";
+import type { RoutineTrigger } from "../api/routines";
 
 export type Schedule = Extract<
-  Routine["trigger"],
+  RoutineTrigger,
   { type: "schedule" }
 >["schedule"];
+
+/** A schedule to start from: hourly, in the browser's zone. */
+export function defaultSchedule(): Schedule {
+  return {
+    frequency: "hourly",
+    minute: 0,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+}
 
 export const scheduleFrequencies = [
   { id: "hourly", label: "毎時" },

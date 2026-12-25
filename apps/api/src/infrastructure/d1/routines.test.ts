@@ -274,29 +274,56 @@ test("owned Routine CRUD uses revisions, retains deleted history, and rolls back
     ),
   ).toEqual([null, "New", "Build"]);
 });
-test("a comment Trigger is stored with the command older code requires, and read without it", async (t) => {
+test("saving merges Triggers that overlap, and keeps the Routine's history in both shapes readable", async (t) => {
   const db = await createTestDb(t);
   const { project } = await d1Projects(db).create(settings, owner);
-  const triggers: RoutineSettings["triggers"] = [
-    { type: "github.issue-comment", allowedActors: ["builder"] },
-  ];
   const store = d1Routines(db);
-  const saved = await store.save(owner, project.id, {
-    ...routineSettings,
-    triggers,
-  });
-  expect(saved?.triggers).toEqual(triggers);
-  expect((await store.list(owner, project.id))?.[0]?.triggers).toEqual(
-    triggers,
+  const id = crypto.randomUUID();
+  const { triggers: _triggers, ...common } = routineSettings;
+  await db
+    .prepare(
+      "INSERT INTO routines (id, project_id, config, created_at, updated_at, updated_by) VALUES (?, ?, ?, 1, 1, ?)",
+    )
+    .bind(
+      id,
+      project.id,
+      JSON.stringify({
+        ...common,
+        trigger: { version: 1, type: "github.issue-label", label: "build" },
+        allowedActors: ["builder"],
+      }),
+      owner,
+    )
+    .run();
+  const saved = await store.save(
+    owner,
+    project.id,
+    {
+      ...routineSettings,
+      triggers: [
+        ...routineSettings.triggers,
+        {
+          type: "github.issue-label",
+          labels: ["urgent"],
+          allowedActors: ["Builder"],
+        },
+      ],
+    },
+    { id, revision: 1 },
   );
-  const config = await db
-    .prepare("SELECT config FROM routines")
-    .first<string>("config");
-  expect(JSON.parse(config ?? "null").trigger).toEqual({
-    version: 1,
-    type: "github.issue-comment",
-    command: "plan",
-  });
+  const merged = [
+    {
+      type: "github.issue-label",
+      labels: ["build", "urgent"],
+      allowedActors: ["builder"],
+    },
+  ];
+  expect(saved?.triggers).toEqual(merged);
+  const history = await store.history(owner, project.id);
+  expect(history?.changes[0]?.before?.triggers).toEqual(
+    routineSettings.triggers,
+  );
+  expect(history?.changes[0]?.after?.triggers).toEqual(merged);
 });
 test("label dispatch isolates matching Routines, snapshots options, replays after deletion, and queues within one Routine's Session", async (t) => {
   const db = await createTestDb(t);

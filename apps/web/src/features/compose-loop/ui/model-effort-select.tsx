@@ -28,6 +28,7 @@ const effortLabels: Record<string, string> = {
   xhigh: "Extra high",
   max: "Max",
   ultra: "Ultra",
+  persistent: "Persistent",
 };
 
 /** Models listed per provider before the rest move to "More models". */

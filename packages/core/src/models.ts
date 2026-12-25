@@ -13,7 +13,7 @@ export type AgentEngine = (typeof agentEngines)[number];
  * Codex CLI version whose bundled catalog `codexModels` mirrors. A Runner test
  * keeps it equal to `TAILOS_CODEX_VERSION` in the Runner Dockerfile.
  */
-export const codexCatalogVersion = "0.171.0";
+export const codexCatalogVersion = "0.179.0";
 
 const gpt6Efforts = ["low", "medium", "high", "xhigh", "max", "ultra"];
 const lunaEfforts = ["low", "medium", "high", "xhigh", "max"];
@@ -26,6 +26,11 @@ const lunaEfforts = ["low", "medium", "high", "xhigh", "max"];
  * the version together when the Runner's Codex CLI changes.
  */
 export const codexModels: readonly AgentModel[] = [
+  {
+    model: "gpt-6.3-astra",
+    label: "GPT-6.3 Astra",
+    efforts: [...gpt6Efforts, "persistent"],
+  },
   { model: "gpt-6.2-sol", label: "GPT-6.2 Sol", efforts: gpt6Efforts },
   { model: "gpt-6.2-astra", label: "GPT-6.2 Astra", efforts: gpt6Efforts },
   { model: "gpt-6.1-terra", label: "GPT-6.1 Terra", efforts: gpt6Efforts },
@@ -48,7 +53,7 @@ export const codexModels: readonly AgentModel[] = [
  * test keeps it equal to `TAILOS_CLAUDE_AGENT_SDK_VERSION` in the Runner
  * Dockerfile.
  */
-export const claudeCatalogVersion = "0.3.319";
+export const claudeCatalogVersion = "0.3.353";
 
 const claudeEfforts = ["low", "medium", "high", "xhigh", "max"];
 
@@ -62,9 +67,9 @@ const claudeEfforts = ["low", "medium", "high", "xhigh", "max"];
  * Agent SDK changes.
  */
 export const claudeModels: readonly AgentModel[] = [
-  { model: "claude-sonnet-5-5", label: "Sonnet 5.5", efforts: claudeEfforts },
-  { model: "claude-fable-5-1", label: "Fable 5.1", efforts: claudeEfforts },
   { model: "claude-opus-5-5", label: "Opus 5.5", efforts: claudeEfforts },
+  { model: "claude-fable-5-2", label: "Fable 5.2", efforts: claudeEfforts },
+  { model: "claude-sonnet-5-5", label: "Sonnet 5.5", efforts: claudeEfforts },
   { model: "claude-haiku-5-5", label: "Haiku 5.5", efforts: claudeEfforts },
 ];
 

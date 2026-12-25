@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { expect, test, vi, type TestContext } from "vitest";
+import { expect, test, type TestContext } from "vitest";
 import {
   bundlePrerequisites,
   runInGitWorkspace,
@@ -27,10 +27,6 @@ import {
   type Diagnostics,
 } from "@tailos/core/diagnostics";
 import { RunnerDiagnostics } from "@/diagnostics.ts";
-
-// Each Turn runs real git commands, several Turns to a test: slower machines
-// such as CI need more than the default time.
-vi.setConfig({ testTimeout: 30_000 });
 
 const author = {
   name: "tailos-app[bot]",

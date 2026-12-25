@@ -12,7 +12,7 @@ export function NewSessionPage() {
           <NewSessionHeading />
           <div className="flex w-full flex-col gap-3">
             <ProjectStatus />
-            <StartSessionComposer />
+            <StartSessionComposer autoFocus />
           </div>
         </main>
       </SelectedProjectPageShell>

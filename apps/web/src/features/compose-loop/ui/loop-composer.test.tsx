@@ -53,6 +53,8 @@ test("home sending is enabled with a handler and shows the send status", () => {
           />
         </QueryClientProvider>,
       );
+    expect(render({})).not.toMatch(/<textarea[^>]*autofocus/i);
+    expect(render({ autoFocus: true })).toMatch(/<textarea[^>]*autofocus/i);
     expect(render({})).not.toMatch(
       /<button(?=[^>]*\sdisabled="")[^>]*aria-label="Start loop"/,
     );

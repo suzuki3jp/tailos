@@ -16,6 +16,7 @@ export type LoopMessage = ModelEffort & { message: string };
 
 export function LoopComposer({
   mode,
+  autoFocus,
   projectSelect,
   message,
   onMessageChange,
@@ -27,6 +28,7 @@ export function LoopComposer({
   previousSelection,
 }: {
   mode: "home" | "session";
+  autoFocus?: boolean;
   projectSelect?: ReactNode;
   message: string;
   onMessageChange: (message: string) => void;
@@ -59,6 +61,7 @@ export function LoopComposer({
     >
       <InputGroup className="min-h-35 justify-between rounded-lg bg-background">
         <InputGroupTextarea
+          autoFocus={autoFocus}
           aria-label={home ? "Describe your loop" : "Message"}
           aria-describedby={status ? statusId : undefined}
           placeholder="Start loooooping..."

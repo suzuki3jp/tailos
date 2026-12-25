@@ -17,7 +17,7 @@ RUN set -eu; arch="$(dpkg --print-architecture)"; \
     tar -xzf /tmp/gh.tgz -C /tmp; \
     install -m 0755 "/tmp/${name}/bin/gh" /usr/local/bin/gh; \
     rm -rf /tmp/gh.tgz "/tmp/${name}"
-ENV TAILOS_CODEX_VERSION=0.171.0
+ENV TAILOS_CODEX_VERSION=0.179.0
 RUN npm install --global --ignore-scripts @openai/codex@${TAILOS_CODEX_VERSION}
 # The Agent's browser tools. They connect to Browser Run over CDP, so no
 # browser is installed. Keep this version equal to apps/runner/package.json.
@@ -36,7 +36,7 @@ ENV TAILOS_GIT_STATE_DIR=/app/git-state
 ENV TAILOS_WORK_DIR=/work
 # The Agent SDK ships Claude Code as a platform binary, so it stays out of the
 # bundle. Keep these versions equal to apps/runner/package.json.
-ENV TAILOS_CLAUDE_AGENT_SDK_VERSION=0.3.319
+ENV TAILOS_CLAUDE_AGENT_SDK_VERSION=0.3.353
 RUN npm install --prefix /app --ignore-scripts --no-save \
     @anthropic-ai/claude-agent-sdk@${TAILOS_CLAUDE_AGENT_SDK_VERSION} zod@4.6.7
 # Owned by root, so that the Agent's commands, which run as node without a

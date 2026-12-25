@@ -80,7 +80,7 @@ test("Routine API authenticates ownership and Origin, permits unverified disable
   expect((await send("", { ...settings, enabled: true })).status).toBe(503);
   for (const [body, status] of [
     ["{", 400],
-    ["x".repeat(33 * 1024), 413],
+    ["x".repeat(512 * 1024 + 1), 413],
   ] as const) {
     const invalid = await app.request(
       `https://api.tailos.example${path}`,
@@ -97,6 +97,28 @@ test("Routine API authenticates ownership and Origin, permits unverified disable
     );
     expect(invalid.status).toBe(status);
   }
+
+  const largeSettings = {
+    ...settings,
+    triggers: Array.from({ length: 10 }, (_, trigger) => ({
+      type: "github.issue-label",
+      labels: Array.from({ length: 100 }, (_, label) =>
+        String(trigger * 100 + label).padStart(50, "界"),
+      ),
+      allowedActors: ["builder" + trigger],
+    })),
+  };
+  const large = await send("", largeSettings);
+  expect(large.status).toBe(201);
+  const largeRoutine: { id: string; revision: number } = await large.json();
+  expect(
+    (
+      await send("/" + largeRoutine.id, {
+        ...largeSettings,
+        revision: largeRoutine.revision,
+      })
+    ).status,
+  ).toBe(200);
 
   // Each Model Provider has its own models.
   expect((await send("", { ...settings, engine: "claude" })).status).toBe(400);
@@ -121,6 +143,18 @@ test("Routine API authenticates ownership and Origin, permits unverified disable
   expect((await send("", { ...settings, model: "wrong" })).status).toBe(400);
   expect((await send("", { ...settings, effort: "max" })).status).toBe(400);
   connected.mockResolvedValue(true);
+  // An older model must survive editing even after its alias moves on.
+  const older = { ...claude, model: "claude-fable-5-1" };
+  const previous = await send("", older);
+  expect(previous.status).toBe(201);
+  const { id, revision }: { id: string; revision: number } =
+    await previous.json();
+  const updated = await send(`/${id}`, { ...older, revision, enabled: true });
+  expect(updated.status).toBe(200);
+  expect(await updated.json()).toMatchObject({
+    model: older.model,
+    effort: "max",
+  });
   const defaultModel = { ...settings, model: undefined };
   // Codex may pick any default model, and not every model offers "max".
   expect((await send("", { ...defaultModel, effort: "max" })).status).toBe(201);

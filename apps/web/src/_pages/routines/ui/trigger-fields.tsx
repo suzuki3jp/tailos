@@ -1,11 +1,11 @@
 "use client";
 
 import { IconBrandGithub, IconRepeat } from "@tabler/icons-react";
-import type { Schedule } from "@/entities/routine";
+import { validateLabels, type Schedule } from "@/entities/routine";
 import { Select, TextField } from "@/shared/ui/design-systems";
 import {
   requireActors,
-  requireLabels,
+  draftLabels,
   type GithubEvent,
   type TriggerDraft,
 } from "../model/routine-form";
@@ -202,8 +202,10 @@ export function TriggerFields({
               label="Labels"
               size="sm"
               isRequired
-              validate={requireLabels}
-              placeholder="Comma-separated values"
+              validate={(labels) =>
+                validateLabels(draftLabels({ ...trigger, labels }))
+              }
+              placeholder={"Comma-separated (\\, for a literal comma)"}
               className="w-48.5"
               value={trigger.labels}
               onChange={(labels) => onChange({ ...trigger, labels })}

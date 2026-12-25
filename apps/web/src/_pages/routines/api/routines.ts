@@ -1,4 +1,8 @@
-import { routinesQueryOptions } from "@/entities/routine";
+import {
+  routinesQueryOptions,
+  saveRoutine,
+  type Routine,
+} from "@/entities/routine";
 
 /**
  * The Project's Routines as the Routine pages read them. The server prefetches
@@ -11,4 +15,17 @@ export function pageRoutinesQueryOptions(projectId: string) {
     refetchOnMount: false,
     retryOnMount: false,
   } as const;
+}
+
+export function setRoutineEnabled(
+  projectId: string,
+  routine: Routine,
+  enabled: boolean,
+) {
+  const { name, triggers, prompt, engine, model, effort } = routine;
+  return saveRoutine(
+    projectId,
+    { name, triggers, prompt, engine, model, effort, enabled },
+    routine,
+  );
 }

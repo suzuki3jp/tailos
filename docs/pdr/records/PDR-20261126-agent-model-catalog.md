@@ -2,7 +2,7 @@
 schema: 1
 id: PDR-20261126-agent-model-catalog
 key: triggers.routine-model-catalog-transport
-status: accepted
+status: superseded
 date: "2026-11-26"
 areas: [triggers, agent, web]
 keywords: [モデル候補, モデル一覧, effort, Codex, Claude, Claude Code, Agent SDK, supportedModels, model/list, 静的定義, 同梱カタログ, codexModels, claudeModels]

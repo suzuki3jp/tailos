@@ -1,5 +1,6 @@
 export {
   accountSessionsQueryOptions,
+  sidebarSessionsQueryOptions,
   AccountSessionsError,
   type AccountSession,
 } from "./api/account-sessions";

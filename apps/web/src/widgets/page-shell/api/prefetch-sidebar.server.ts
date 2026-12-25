@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { accountProfileQueryOptions } from "@/entities/account";
 import {
-  accountSessionsQueryOptions,
+  sidebarSessionsQueryOptions,
   projectSessionsQueryOptions,
 } from "@/entities/session";
 import { projectsQueryOptions } from "@/features/select-project";
@@ -11,7 +11,7 @@ import type { api } from "@/shared/api";
 export async function prefetchSidebar(cache: QueryClient, client: typeof api) {
   await Promise.all([
     cache.prefetchQuery(accountProfileQueryOptions(client)),
-    cache.prefetchInfiniteQuery(accountSessionsQueryOptions(client)),
+    cache.prefetchInfiniteQuery(sidebarSessionsQueryOptions(client)),
     prefetchProjects(cache, client),
   ]);
 }

@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
-  accountSessionsQueryOptions,
+  sidebarSessionsQueryOptions,
   uniqueSessions,
   RECENT_SESSIONS_LIMIT,
 } from "@/entities/session";
@@ -17,7 +17,7 @@ export function SidebarRecentSessions({
   activeSessionId?: string;
 }) {
   const headingId = useId();
-  const query = useInfiniteQuery(accountSessionsQueryOptions());
+  const query = useInfiniteQuery(sidebarSessionsQueryOptions());
   // The account footer already offers Sign in.
   if (requestErrorStatus(query.error) === 401 || query.isPending) return null;
   return (

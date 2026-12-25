@@ -22,6 +22,7 @@ import {
   deleteRoutine,
   parseActors,
   parseLabels,
+  requireLabels,
   RoutineRequestError,
   routinesQueryOptions,
   routinesKey,
@@ -200,6 +201,7 @@ function NewTriggerFields({
       {trigger.type === "github.issue-label" && (
         <TextField
           label="起動ラベル（カンマ区切り）"
+          validate={requireLabels}
           isRequired
           value={trigger.labels}
           onChange={(labels) => onChange({ ...trigger, labels })}

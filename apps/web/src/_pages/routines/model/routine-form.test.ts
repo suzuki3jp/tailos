@@ -1,12 +1,11 @@
 import { expect, test } from "vitest";
-import type { Routine } from "@/entities/routine";
+import { requireLabels, type Routine } from "@/entities/routine";
 import {
   emptyRoutineDraft,
   emptyTriggerDraft,
   isDraftChanged,
   isRoutineChanged,
   requireActors,
-  requireLabels,
   requireText,
   routineDraft,
   routineSettings,
@@ -187,4 +186,28 @@ test("adding and removing a Trigger is a change, and saves the rest as they were
   ]);
   const removed = { ...added, triggers: added.triggers.slice(0, 1) };
   expect(isRoutineChanged(routine, removed)).toBe(false);
+});
+
+test("preserves saved labels with commas when editing the prompt or adding labels", () => {
+  const triggers = [
+    {
+      type: "github.issue-label" as const,
+      labels: ["review, urgent", "path\\label"],
+      allowedActors: ["alice"],
+    },
+  ];
+  const saved = { ...routine, triggers };
+  const draft = routineDraft(saved);
+  expect(isRoutineChanged(saved, draft)).toBe(false);
+  expect(
+    routineSettings(saved, { ...draft, prompt: "Review this" }).triggers,
+  ).toEqual(triggers);
+  const [first] = draft.triggers;
+  if (!first) throw new Error("no trigger");
+  expect(
+    routineSettings(saved, {
+      ...draft,
+      triggers: [{ ...first, labels: first.labels + ", build" }],
+    }).triggers,
+  ).toMatchObject([{ labels: ["review, urgent", "path\\label", "build"] }]);
 });

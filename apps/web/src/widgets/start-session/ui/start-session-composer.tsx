@@ -42,7 +42,7 @@ function failureMessage(error: unknown) {
 }
 
 /** Starts a Session in the selected Project, then opens it. */
-export function StartSessionComposer() {
+export function StartSessionComposer({ autoFocus }: { autoFocus?: boolean }) {
   const router = useRouter();
   const [message, setMessage] = useState("");
   const queryClient = useQueryClient();
@@ -68,6 +68,7 @@ export function StartSessionComposer() {
   return (
     <LoopComposer
       mode="home"
+      autoFocus={autoFocus}
       message={message}
       onMessageChange={setMessage}
       projectSelect={<CurrentProjectSelect compact />}

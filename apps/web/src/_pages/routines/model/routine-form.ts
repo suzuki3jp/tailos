@@ -2,7 +2,6 @@ import type { AgentEngine } from "@tailos/core/models";
 import {
   defaultSchedule,
   parseActors,
-  parseLabels,
   type Routine,
   type RoutineSettings,
   type RoutineTrigger,
@@ -13,7 +12,6 @@ export type GithubEvent = Exclude<RoutineTrigger["type"], "schedule">;
 
 /** The most Triggers the API accepts for one Routine. */
 export const maxTriggers = 10;
-const maxLabelLength = 50;
 
 /**
  * One Trigger as the edit form holds it. It keeps the GitHub and the schedule
@@ -26,6 +24,7 @@ export type TriggerDraft = {
   event: GithubEvent;
   /** Labels, separated by commas. */
   labels: string;
+  savedLabels?: readonly string[];
   /** GitHub logins, separated by commas or spaces. */
   allowedActors: string;
   schedule: Schedule;
@@ -71,8 +70,11 @@ function triggerDraft(trigger: RoutineTrigger): TriggerDraft {
     event: trigger.type,
     labels:
       trigger.type === "github.issue-label"
-        ? trigger.labels.join(", ")
+        ? formatLabels(trigger.labels)
         : defaultLabel,
+    ...(trigger.type === "github.issue-label" && {
+      savedLabels: trigger.labels,
+    }),
     allowedActors: trigger.allowedActors.join(", "),
     schedule: defaultSchedule(),
   };
@@ -116,13 +118,22 @@ export function requireActors(value: string) {
     : null;
 }
 
-/** A label Trigger needs at least one label, each within GitHub's length. */
-export function requireLabels(value: string) {
-  const labels = parseLabels(value);
-  if (labels.length === 0) return "Enter at least one label.";
-  return labels.some((label) => label.length > maxLabelLength)
-    ? `Each label can have up to ${maxLabelLength} characters.`
-    : null;
+function formatLabels(labels: readonly string[]) {
+  return labels.map((label) => label.replace(/[,\\]/g, "\\$&")).join(", ");
+}
+
+export function draftLabels(draft: TriggerDraft) {
+  if (draft.savedLabels && draft.labels === formatLabels(draft.savedLabels))
+    return [...draft.savedLabels];
+  // A backslash escapes a literal comma or backslash inside a label.
+  const tokens = draft.labels.match(/(?:\\[,\\]|[^,\\]|\\)+/g) ?? [];
+  return [
+    ...new Set(
+      tokens
+        .map((token) => token.trim().replace(/\\([,\\])/g, "$1"))
+        .filter(Boolean),
+    ),
+  ];
 }
 
 function trigger(draft: TriggerDraft): RoutineTrigger {
@@ -130,7 +141,7 @@ function trigger(draft: TriggerDraft): RoutineTrigger {
     return { type: "schedule", schedule: draft.schedule };
   const allowedActors = parseActors(draft.allowedActors);
   return draft.event === "github.issue-label"
-    ? { type: draft.event, labels: parseLabels(draft.labels), allowedActors }
+    ? { type: draft.event, labels: draftLabels(draft), allowedActors }
     : { type: draft.event, allowedActors };
 }
 

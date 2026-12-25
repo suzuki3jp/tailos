@@ -53,6 +53,8 @@ test("home sending is enabled with a handler and shows the send status", () => {
           />
         </QueryClientProvider>,
       );
+    expect(render({})).not.toMatch(/<textarea[^>]*autofocus/i);
+    expect(render({ autoFocus: true })).toMatch(/<textarea[^>]*autofocus/i);
     expect(render({})).not.toMatch(
       /<button(?=[^>]*\sdisabled="")[^>]*aria-label="Start loop"/,
     );
@@ -69,6 +71,16 @@ test("home sending is enabled with a handler and shows the send status", () => {
 });
 
 test("switching the model keeps the effort only when the new model supports it", () => {
+  const persistent = {
+    engine: "codex",
+    model: "gpt-6.3-astra",
+    effort: "persistent",
+  } as const;
+  expect(selectModel(persistent, "codex", "gpt-6.3-astra")).toEqual(persistent);
+  expect(selectModel(persistent, "codex", "gpt-6.2-sol")).toEqual({
+    engine: "codex",
+    model: "gpt-6.2-sol",
+  });
   const ultra = {
     engine: "codex",
     model: "gpt-6.2-sol",

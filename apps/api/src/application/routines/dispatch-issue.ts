@@ -1,7 +1,6 @@
 import {
   githubIssueDigest,
   type ExecutionContext,
-  type RepositoryTarget,
   type RunTrigger,
 } from "@tailos/core/runner";
 import type { ProjectRecord } from "@/application/projects/store.ts";
@@ -19,7 +18,7 @@ export type IssueIgnoreReason =
   | "issue_state"
   | "pull_request"
   | "label"
-  | "command"
+  | "comment"
   | "actor";
 export type IssueResult = {
   routineId: string;
@@ -33,15 +32,6 @@ export type IssueReplayScope = {
   repositoryId: number;
   issueNumber: number;
 };
-/** A reply telling the commenter how to start, sent once per comment. */
-export type IssueGuidance = {
-  id: string;
-  target: RepositoryTarget;
-  trigger: RunTrigger;
-  body: string;
-};
-export const planningGuidance =
-  "計画を開始するには、Issue の新しいコメントで @tailos plan を送ってください。";
 
 type IssueEvent = Exclude<
   ReturnType<typeof parseGithubEvent>,
@@ -56,7 +46,7 @@ const issueSources = {
 const unmatchedReason = {
   "pull-request": "pull_request",
   label: "label",
-  comment: "command",
+  comment: "comment",
 } as const;
 
 function githubTrigger(
@@ -84,11 +74,22 @@ const allows = (routine: Routine, login: string) =>
   );
 const usable = (routine: Routine) => routine.enabled && !routine.deletedAt;
 
-/**
- * Gives a message to every Routine an issue event reaches: a label to the
- * Routines for that label, `@tailos plan` to the plan Routines, and any other
- * `@tailos` comment to the issue's most recent comment Session.
- */
+/** Whether an event is what the Routine's Trigger waits for. */
+function matches({ trigger }: Routine, event: IssueEvent) {
+  switch (event.kind) {
+    case "pull-request":
+      return trigger.type === event.source;
+    case "label":
+      return (
+        trigger.type === "github.issue-label" &&
+        trigger.label === event.data.label.name
+      );
+    case "comment":
+      return trigger.type === "github.issue-comment";
+  }
+}
+
+/** Gives a message to every Routine whose Trigger an event matches. */
 export async function dispatchIssueEvent(
   input: {
     event: IssueEvent;
@@ -100,13 +101,6 @@ export async function dispatchIssueEvent(
     routines(projectId: string): Promise<Routine[]>;
     replay(deliveryId: string, scope: IssueReplayScope): Promise<IssueResult[]>;
     admit: AdmitIssueMessage;
-    latestCommentSession(scope: {
-      ownerId: string;
-      projectId: string;
-      repositoryId: number;
-      issueNumber: number;
-    }): Promise<string | null>;
-    guide(guidance: IssueGuidance): Promise<void>;
     ignored?(reason: IssueIgnoreReason): void;
   },
 ) {
@@ -169,63 +163,9 @@ export async function dispatchIssueEvent(
       };
       const routines = await deps.routines(project.id);
       // Admission finds the existing Routine Session atomically and queues
-      // the delivery. startsSession permits creation only when none exists.
-      let reached: { routine: Routine; startsSession: boolean }[];
-      if (event.kind === "pull-request")
-        reached = routines
-          .filter(
-            (routine) =>
-              usable(routine) && routine.trigger.type === event.source,
-          )
-          .map((routine) => ({ routine, startsSession: true }));
-      else if (event.kind === "label")
-        reached = routines
-          .filter(
-            (routine) =>
-              usable(routine) &&
-              routine.trigger.type === "github.issue-label" &&
-              routine.trigger.label === event.data.label.name,
-          )
-          .map((routine) => ({ routine, startsSession: true }));
-      else if (event.command.command)
-        reached = routines
-          .filter(
-            (routine) =>
-              usable(routine) &&
-              routine.trigger.type === "github.issue-comment" &&
-              routine.trigger.command === event.command.command,
-          )
-          .map((routine) => ({ routine, startsSession: true }));
-      else {
-        const latest = await deps.latestCommentSession({
-          ownerId,
-          projectId: project.id,
-          repositoryId: project.repositoryId,
-          issueNumber: data.issue.number,
-        });
-        const routine = routines.find((item) => item.id === latest);
-        reached =
-          routine && usable(routine) ? [{ routine, startsSession: false }] : [];
-        if (!latest) {
-          // Nothing to continue: say how to start, to someone who may.
-          if (
-            routines.some(
-              (item) =>
-                usable(item) &&
-                item.trigger.type === "github.issue-comment" &&
-                allows(item, data.sender.login),
-            )
-          )
-            await deps.guide({
-              id: `${project.repositoryId}/${event.data.comment.id}`,
-              target: repository,
-              trigger: { kind: "github.issue-comment", ...issue },
-              body: planningGuidance,
-            });
-          continue;
-        }
-      }
-      for (const { routine, startsSession } of reached) {
+      // the delivery, or starts a Session when none exists.
+      for (const routine of routines) {
+        if (!usable(routine) || !matches(routine, event)) continue;
         if (results.has(routine.id)) continue;
         if (!allows(routine, data.sender.login)) {
           deps.ignored?.("actor");
@@ -274,7 +214,6 @@ export async function dispatchIssueEvent(
             routineRevision: routine.revision,
             repositoryId: project.repositoryId,
             issueNumber: data.issue.number,
-            startsSession,
             initialTitle: data.issue.title,
             triggerMetadata: JSON.stringify({
               kind: itemKind,
@@ -295,7 +234,6 @@ export async function dispatchIssueEvent(
             timeoutMs: project.maxRunMinutes * 60_000,
             diagnostics: input.diagnostics,
           });
-          if (!receipt) continue;
           if (receipt.started) started.push(receipt.started);
           results.set(routine.id, {
             routineId: routine.id,

@@ -543,8 +543,8 @@ export const routineSessions = sqliteTable(
 );
 
 /**
- * How to start a Session, sent once in reply to a comment that cannot
- * continue one.
+ * Replies that said how to start planning. Nothing reads or writes these any
+ * more; a later migration drops the table, once no deployed code uses it.
  */
 export const issueGuidance = sqliteTable(
   "issue_guidance",

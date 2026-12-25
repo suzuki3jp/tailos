@@ -82,6 +82,8 @@ export const DiagnosticAttributes = v.strictObject({
       "repository",
       "installation",
       "label",
+      "comment",
+      // Only in events stored when comments needed a command.
       "command",
       "actor",
       "issue_state",

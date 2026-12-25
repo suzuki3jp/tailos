@@ -14,40 +14,24 @@ export const implementationPrompt =
  */
 export const legacyImplementationPrompt =
   "Implement the GitHub issue identified by the structured job context. Read the issue using tailos_github_get, make the required changes, run relevant checks, and summarize the result. Tailos handles publishing.";
-/**
- * The default plan Routine prompt. Planning is only what the prompt asks:
- * the Turn runs with the same permissions as any other.
- */
-export const planningPrompt =
-  "Plan the GitHub issue identified by the structured job context, answering the new message from a permitted user. Read the issue using tailos_github_get and investigate the repository. Do not implement or publish changes. Reply with a concrete plan with assumptions, affected files, implementation steps and validation methods. Include questions if needed, then end this turn without waiting for answers; questions alone are a complete reply. Post your reply on the issue as a comment with gh issue comment, without mentioning anyone with @, and give the same reply in your answer.";
-/**
- * The default plan Routine prompt from before planning ran in a read-only
- * mode whose instructions the Runner added. Migration 0016 replaced it in
- * Routines; a Session started before then still carries it into its next
- * Turns.
- */
-export const legacyPlanningPrompt =
-  "Plan the GitHub issue identified by the structured job context, answering the new message from a permitted user. Read the issue using tailos_github_get. Do not implement or publish changes. Post your reply on the issue as a comment with gh issue comment, without mentioning anyone with @, and give the same reply in your answer.";
-const replacedPrompts = new Map([
-  [legacyImplementationPrompt, implementationPrompt],
-  [legacyPlanningPrompt, planningPrompt],
-]);
-/** A Turn's Routine instructions, with the old default prompts replaced. */
+/** A Turn's Routine instructions, with the old default prompt replaced. */
 export const currentInstructions = (instructions: string | undefined) =>
-  (instructions && replacedPrompts.get(instructions)) ?? instructions;
+  instructions === legacyImplementationPrompt
+    ? implementationPrompt
+    : instructions;
 export const labelTrigger = v.strictObject({
   version: v.literal(1),
   type: v.literal("github.issue-label"),
   label: v.pipe(v.string(), v.minLength(1), v.maxLength(50)),
 });
 /**
- * `@tailos plan` on an issue. Only planning runs from comments for now; what
- * it does is up to its Routine's prompt.
+ * A new comment on an issue. What to do with it is up to the Routine's
+ * prompt. Triggers saved when only `@tailos plan` started a Routine still
+ * carry its command, which is dropped as they are read.
  */
-export const commentTrigger = v.strictObject({
+const commentTrigger = v.object({
   version: v.literal(1),
   type: v.literal("github.issue-comment"),
-  command: v.literal("plan"),
 });
 const pullRequestTrigger = v.strictObject({
   version: v.literal(1),

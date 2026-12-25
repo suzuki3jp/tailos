@@ -6,7 +6,6 @@ import {
   admitIssueMessage,
   admitSessionMessage,
   dispatchSessionInbox,
-  latestCommentSession,
   latestTurnContext,
 } from "./session-inbox.ts";
 import { listDueRunIds } from "./run-recovery.ts";
@@ -14,7 +13,6 @@ import {
   ProjectChanged,
   type IssueMessage,
 } from "@/application/triggers/admit-trigger.ts";
-import { planningPrompt } from "@/application/routines/routines.ts";
 
 const owner = "00000000-0000-4000-8000-000000000001";
 const settings = {
@@ -29,14 +27,17 @@ async function fixture(t: TestContext) {
   const db = await createTestDb(t);
   const project = await d1Projects(db).create(settings, owner);
   const routine = (await d1Routines(db).save(owner, project.project.id, {
-    name: "Planning",
+    name: "Comments",
     enabled: true,
-    trigger: { version: 1, type: "github.issue-comment", command: "plan" },
+    trigger: { version: 1, type: "github.issue-comment" },
     allowedActors: ["allowed"],
     engine: "codex",
-    prompt: planningPrompt,
+    prompt: "Answer the comment.",
   }))!;
-  const message = (comment: number, body = "@tailos plan"): IssueMessage => ({
+  const message = (
+    comment: number,
+    body = "How should this work?",
+  ): IssueMessage => ({
     source: "github.issue-comment",
     idempotencyKey: JSON.stringify([project.project.id, routine.id, comment]),
     deliveryId: `delivery-${comment}`,
@@ -47,7 +48,6 @@ async function fixture(t: TestContext) {
     routineRevision: 1,
     repositoryId: 42,
     issueNumber: 3,
-    startsSession: true,
     initialTitle: "Issue",
     triggerMetadata: "{}",
     target: "{}",
@@ -77,10 +77,7 @@ test("one Session per Routine and issue takes each message once, and a message w
   expect(first?.disposition).toBe("started");
   expect(await listDueRunIds(db, Date.now())).toEqual([first?.runId]);
 
-  const waiting = await admitIssueMessage(db, {
-    ...message(101, "@tailos option B"),
-    startsSession: false,
-  });
+  const waiting = await admitIssueMessage(db, message(101, "Use option B"));
   expect(waiting).toEqual({
     sessionId: first?.sessionId,
     disposition: "queued",
@@ -110,7 +107,7 @@ test("one Session per Routine and issue takes each message once, and a message w
   // The time limit starts with the Turn, not when the message arrived.
   expect(run).toMatchObject({
     sessionId: first?.sessionId,
-    body: "@tailos option B",
+    body: "Use option B",
     seq: 2,
   });
   expect(run!.deadlineAt).toBeGreaterThanOrEqual(before + 60_000);
@@ -127,35 +124,24 @@ test("one Session per Routine and issue takes each message once, and a message w
   });
 });
 
-test("a comment that only continues needs a Session, and stale or foreign settings are told apart", async (t) => {
-  const { db, project, routine, message } = await fixture(t);
-  expect(
-    await admitIssueMessage(db, { ...message(100), startsSession: false }),
-  ).toBeNull();
-  expect(
-    await db.prepare("SELECT count(*) AS n FROM sessions").first("n"),
-  ).toBe(0);
+test("stale or foreign settings are told apart", async (t) => {
+  const { db, message } = await fixture(t);
   await expect(
     admitIssueMessage(db, { ...message(100), routineRevision: 2 }),
   ).rejects.toBeInstanceOf(ProjectChanged);
+  expect(
+    await db.prepare("SELECT count(*) AS n FROM sessions").first("n"),
+  ).toBe(0);
   await admitIssueMessage(db, message(100));
   await expect(
     admitIssueMessage(db, { ...message(100), ownerId: "other" }),
   ).rejects.not.toBeInstanceOf(ProjectChanged);
-  expect(
-    await latestCommentSession(db, {
-      ownerId: owner,
-      projectId: project.project.id,
-      repositoryId: 42,
-      issueNumber: 3,
-    }),
-  ).toEqual({ routineId: routine.id });
 });
 
 test("messages of a deleted Project wait without becoming Turns", async (t) => {
   const { db, project, message } = await fixture(t);
   const first = await admitIssueMessage(db, message(100));
-  await admitIssueMessage(db, { ...message(101), startsSession: false });
+  await admitIssueMessage(db, message(101));
   await d1Projects(db).remove(project.project.id, 1, owner);
   await db
     .prepare("UPDATE runs SET status = 'failed', finished_at = 1 WHERE id = ?")
@@ -209,10 +195,10 @@ test("migration gives each Project a plan Routine and keeps started planning con
     expect.objectContaining({
       name: "Issue planning",
       enabled: true,
-      trigger: { version: 1, type: "github.issue-comment", command: "plan" },
+      trigger: { version: 1, type: "github.issue-comment" },
       allowedActors: ["planner"],
       engine: "codex",
-      prompt: planningPrompt,
+      prompt: expect.stringContaining("Plan the GitHub issue"),
     }),
   ]);
   const [project] = await d1Projects(DB).list();

@@ -115,8 +115,6 @@ function trigger(draft: TriggerDraft): Trigger {
   switch (draft.event) {
     case "github.issue-label":
       return { version: 1, type: draft.event, label: draft.label.trim() };
-    case "github.issue-comment":
-      return { version: 1, type: draft.event, command: "plan" };
     default:
       return { version: 1, type: draft.event };
   }

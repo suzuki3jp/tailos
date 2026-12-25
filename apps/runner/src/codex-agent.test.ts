@@ -358,10 +358,10 @@ process.exit(1);`,
   );
 });
 
-test("a planning Routine's turn writes like any other Turn and may answer with questions alone", async () => {
+test("a comment Routine's turn writes like any other Turn and may answer with questions alone", async () => {
   const job = testJob();
   job.prompt = "Plan the issue. Do not implement or publish changes.";
-  job.message = "@tailos plan Accepted answer";
+  job.message = "Accepted answer";
   job.checkout = {
     repository: "owner/repo",
     baseSha: "a".repeat(40),

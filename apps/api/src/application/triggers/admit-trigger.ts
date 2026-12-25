@@ -48,8 +48,6 @@ export type IssueMessage = {
   routineRevision: number;
   repositoryId: number;
   issueNumber: number;
-  /** A message that only continues a Session needs the Session to exist. */
-  startsSession: boolean;
   initialTitle: string;
   triggerMetadata: string;
   target: string;
@@ -66,8 +64,7 @@ export type IssueMessageReceipt = {
   /** A Turn this admission created, which the caller schedules. */
   started?: string;
 };
-/** Null when the message continues a Session that does not exist. */
 export type AdmitIssueMessage = (
   input: IssueMessage,
-) => Promise<IssueMessageReceipt | null>;
+) => Promise<IssueMessageReceipt>;
 export class ProjectChanged extends Error {}

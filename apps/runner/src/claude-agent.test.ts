@@ -211,12 +211,12 @@ test("runs an implementation turn inside the workspace with only the Run's crede
   await expect(stat(environment)).rejects.toThrow();
 });
 
-test("gives a planning Routine's turn the same tools as any other", async (t) => {
+test("gives a comment Routine's turn the same tools as any other", async (t) => {
   const cwd = await workspace(t);
   const { calls, agent } = runtime([[success({ reply: "Plan" })]]);
 
   const result = await agent().run(
-    job({ checkout, prompt: "Plan the issue.", message: "@tailos plan" }),
+    job({ checkout, prompt: "Plan the issue.", message: "How?" }),
     new AbortController().signal,
     cwd,
   );

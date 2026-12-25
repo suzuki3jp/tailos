@@ -5,7 +5,6 @@ import { ProjectConflict } from "@/application/projects/store.ts";
 import { admitTrigger } from "./trigger-admission.ts";
 import { ProjectChanged } from "@/application/triggers/admit-trigger.ts";
 import { d1Routines } from "./routines.ts";
-import { planningPrompt } from "@/application/routines/routines.ts";
 
 const settings = {
   name: "Tailos",
@@ -234,28 +233,19 @@ test("new trigger admission checks the project revision and deletion in its tran
   expect(await db.prepare("SELECT count(*) AS n FROM runs").first("n")).toBe(1);
 });
 
-test("import gives each Project a plan Routine for the users who could start plans", async (t) => {
+test("import adds no Routine to a Project without a label", async (t) => {
   const db = await createTestDb(t);
   const store = d1Projects(db);
   const project = {
     ...settings,
     name: settings.repository,
     id: crypto.randomUUID(),
-    allowedActors: ["planner"],
+    allowedActors: ["operator"],
   };
   await store.import([project], ["meguri"], "operator");
   const [stored] = await store.list();
   expect(stored.project).not.toHaveProperty("allowedActors");
-  const routines = await d1Routines(db).list("operator", project.id);
-  expect(routines).toEqual([
-    expect.objectContaining({
-      name: "Issue planning",
-      enabled: true,
-      trigger: { version: 1, type: "github.issue-comment", command: "plan" },
-      allowedActors: ["planner"],
-      prompt: planningPrompt,
-    }),
-  ]);
+  expect(await d1Routines(db).list("operator", project.id)).toEqual([]);
 });
 
 test("stored projects and history that still carry the removed network setting stay readable", async (t) => {

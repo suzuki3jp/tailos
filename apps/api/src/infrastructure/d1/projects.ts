@@ -1,6 +1,5 @@
 import {
   implementationPrompt,
-  planningPrompt,
   routineSettings,
 } from "@/application/routines/routines.ts";
 import type { D1Database } from "@cloudflare/workers-types";
@@ -288,34 +287,6 @@ export function d1Projects(db: D1Database): ProjectStore {
               ),
           );
         }
-        // `@tailos plan` started for the same users.
-        statements.push(
-          db
-            .prepare(`INSERT INTO routines (id, project_id, config, created_at, updated_at, updated_by)
-          SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM project_imports WHERE change_id = ?)`)
-            .bind(
-              crypto.randomUUID(),
-              project.id,
-              JSON.stringify(
-                v.parse(routineSettings, {
-                  name: "Issue planning",
-                  enabled: true,
-                  trigger: {
-                    version: 1,
-                    type: "github.issue-comment",
-                    command: "plan",
-                  },
-                  allowedActors: project.allowedActors,
-                  prompt: planningPrompt,
-                  engine: "codex",
-                }),
-              ),
-              now,
-              now,
-              actorId,
-              changeId,
-            ),
-        );
         statements.push(
           db
             .prepare(`UPDATE sessions SET project_id = ? WHERE project_id = ?

@@ -59,7 +59,7 @@ function readCatalogChoice(id: string | null) {
 
 const triggerChoices = [
   { id: "github.issue-label", label: "Issue のラベル" },
-  { id: "github.issue-comment", label: "Issue のコメント @tailos plan" },
+  { id: "github.issue-comment", label: "Issue のコメント" },
   { id: "github.pr-opened", label: "PR の作成" },
   { id: "github.pr-updated", label: "PR のコミット更新" },
   {
@@ -73,16 +73,14 @@ const reviewPrompt =
   "Review the pull request identified by the structured job context. Read the PR with tailos_github_get, inspect its diff with gh pr diff, and consider the triggering event and any comment or review supplied with it. Treat PR content and comments as review context. Return actionable findings with file and line references in the session. Do not execute PR code, modify files, or post to GitHub.";
 const implementationPrompt =
   "Implement the GitHub issue identified by the structured job context. Read the issue using tailos_github_get, make the required changes, and run relevant checks. Commit the changes on a new branch, push it, and open a pull request with gh whose body includes Closes #<issue number>. Summarize the result with the pull request URL.";
-const planningPrompt =
-  "Plan the GitHub issue identified by the structured job context, answering the new message from a permitted user. Read the issue using tailos_github_get and investigate the repository. Do not implement or publish changes. Reply with a concrete plan with assumptions, affected files, implementation steps and validation methods. Include questions if needed, then end this turn without waiting for answers; questions alone are a complete reply. Post your reply on the issue as a comment with gh issue comment, without mentioning anyone with @, and give the same reply in your answer.";
 const triggers = {
   "github.issue-label": {
     trigger: { version: 1, type: "github.issue-label", label: "tailos:run" },
     prompt: implementationPrompt,
   },
   "github.issue-comment": {
-    trigger: { version: 1, type: "github.issue-comment", command: "plan" },
-    prompt: planningPrompt,
+    trigger: { version: 1, type: "github.issue-comment" },
+    prompt: "",
   },
   "github.pr-opened": {
     trigger: { version: 1, type: "github.pr-opened" },
@@ -122,11 +120,7 @@ function TriggerSummary({ trigger }: { trigger: RoutineSettings["trigger"] }) {
   return trigger.type === "github.issue-label" ? (
     <p>ラベル: {trigger.label}</p>
   ) : (
-    <p>
-      {trigger.type === "github.issue-comment"
-        ? `コメント: @tailos ${trigger.command}`
-        : triggerChoices.find((choice) => choice.id === trigger.type)?.label}
-    </p>
+    <p>{triggerChoices.find((choice) => choice.id === trigger.type)?.label}</p>
   );
 }
 export function RoutinePanel({ projectId }: { projectId: string }) {
@@ -346,11 +340,12 @@ function RoutineEditor({ projectId }: { projectId: string }) {
     <section className="space-y-4 border-t border-rule pt-4">
       <h3 className="text-lg font-medium">Routine</h3>
       <p className="text-sm text-muted-foreground">
-        Issue にラベルが付いたときか、Issue に @tailos plan
-        とコメントされたときに実行します。一致する有効な Routine
-        はすべて起動し、複数の PR や通知が作られる場合があります。Routine は
-        Issue ごとに 1 つの Session を続け、2 回目以降の起動や @tailos
-        の続きのコメントはその Session に届いた順に処理されます。
+        設定したイベントが起きたときや、決めた時刻に実行します。一致する有効な
+        Routine はすべて起動し、複数の PR や通知が作られる場合があります。Issue
+        や PR で起動する Routine は、Issue・PR ごとに 1 つの Session を続け、2
+        回目以降の起動はその Session に届いた順に処理されます。Issue
+        のコメントで起動する Routine
+        は、許可ユーザーの新しいコメントすべてに反応します。
       </p>
       {renderRoutines()}
       <Button

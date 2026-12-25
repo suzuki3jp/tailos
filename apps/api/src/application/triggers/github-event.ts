@@ -149,16 +149,6 @@ function parsePullRequestEvent(
   } as const;
 }
 
-// Only an explicit command at the beginning of a new comment is executable.
-// Indentation, blockquotes and fenced examples are not commands. A comment
-// naming a command word starts its Routine; any other continues a Session.
-export function issueCommand(body: string) {
-  const match = /^@tailos(?:[ \t]+|\r?\n)([\s\S]*?)\s*$/i.exec(body);
-  if (!match || !match[1].trim()) return null;
-  const text = match[1].trim();
-  return { command: /^plan(?:\s|$)/i.test(text) ? ("plan" as const) : null };
-}
-
 export function parseGithubEvent(
   eventType: string | undefined,
   event: unknown,
@@ -197,8 +187,6 @@ export function parseGithubEvent(
     const parsed = v.safeParse(commentPayload, event);
     if (!parsed.success) return { kind: "invalid" } as const;
     const data = parsed.output;
-    const command = issueCommand(data.comment.body);
-    if (!command) return { kind: "ignored", reason: "command" } as const;
     if (
       data.sender.type === "Bot" ||
       data.comment.user.type === "Bot" ||
@@ -208,7 +196,7 @@ export function parseGithubEvent(
         kind: "ignored",
         reason: "actor",
       } as const;
-    return { kind: "comment", data, command } as const;
+    return { kind: "comment", data } as const;
   }
   const parsed = v.safeParse(labelPayload, event);
   return parsed.success

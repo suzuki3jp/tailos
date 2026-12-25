@@ -81,7 +81,7 @@ test("the next Turn keeps the latest Turn's settings, with only the model and ef
   const chosen = deps();
   await continueSession({ ...input, model: "gpt-5.5" }, chosen.deps);
   const { model: _model, effort: _effort, ...settings } = previous;
-  // Planning keeps its instructions.
+  // The Routine's instructions stay.
   expect(JSON.parse(chosen.sent[0]!.executionContext)).toEqual({
     ...settings,
     model: "gpt-5.5",
@@ -92,7 +92,7 @@ test("the next Turn keeps the latest Turn's settings, with only the model and ef
   await continueSession({ ...input, engine: "codex" }, defaults.deps);
   expect(JSON.parse(defaults.sent[0]!.executionContext)).toEqual(settings);
 
-  // A planning Turn saved with the removed read-only mode is continued with
+  // A Turn saved with the removed read-only mode is continued with
   // the same permissions as any other.
   const stored = deps({
     latestTurn: async () => JSON.stringify({ ...previous, mode: "plan" }),

@@ -13,22 +13,18 @@ import {
 } from "@/infrastructure/d1/session-inbox.ts";
 import { d1Projects } from "@/infrastructure/d1/projects.ts";
 import { d1Routines } from "@/infrastructure/d1/routines.ts";
-import {
-  planningPrompt,
-  type RoutineSettings,
-} from "@/application/routines/routines.ts";
-import { planningGuidance } from "@/application/routines/dispatch-issue.ts";
+import type { RoutineSettings } from "@/application/routines/routines.ts";
 
-const planRoutine: RoutineSettings = {
-  name: "Planning",
+const commentRoutine: RoutineSettings = {
+  name: "Comments",
   enabled: true,
-  trigger: { version: 1, type: "github.issue-comment", command: "plan" },
+  trigger: { version: 1, type: "github.issue-comment" },
   allowedActors: ["allowed"],
   engine: "codex",
-  prompt: planningPrompt,
+  prompt: "Answer the comment.",
 };
 
-test("runs plan comments as the plan Routine's Session and rejects ineligible comments", async (t) => {
+test("gives any new comment to the comment Routines and rejects ineligible comments", async (t) => {
   const db = await createTestDb(t);
   const schedule = vi.fn(async () => {});
   const background: Promise<unknown>[] = [];
@@ -51,7 +47,7 @@ test("runs plan comments as the plan Routine's Session and rejects ineligible co
     },
     owner.id,
   );
-  await d1Routines(db).save(owner.id, project.project.id, planRoutine);
+  await d1Routines(db).save(owner.id, project.project.id, commentRoutine);
   const event = {
     action: "created",
     repository: { id: 42, full_name: "owner/repo", default_branch: "main" },
@@ -66,7 +62,7 @@ test("runs plan comments as the plan Routine's Session and rejects ineligible co
     comment: {
       id: 100,
       user: { login: "allowed", type: "User" },
-      body: "@tailos plan",
+      body: "How should this work?",
       html_url: "https://github.com/owner/repo/issues/8#issuecomment-100",
     },
   };
@@ -102,26 +98,6 @@ test("runs plan comments as the plan Routine's Session and rejects ineligible co
     return response;
   };
   expect((await send(event, undefined, "invalid")).status).toBe(401);
-  for (const body of [
-    "No command",
-    "> @tailos plan",
-    "```\n@tailos plan\n```",
-    "    @tailos plan",
-    "Example\n@tailos plan",
-    "@tailos",
-    "@tailos-other plan",
-  ]) {
-    expect(
-      (await send({ ...event, comment: { ...event.comment, body } })).status,
-    ).toBe(204);
-    expect(
-      await db
-        .prepare(
-          "SELECT json_extract(attributes, '$.reason') AS reason FROM diagnostic_events ORDER BY ingest_seq DESC LIMIT 1",
-        )
-        .first("reason"),
-    ).toBe("command");
-  }
   for (const change of [
     { action: "edited" },
     { action: "deleted" },
@@ -145,19 +121,26 @@ test("runs plan comments as the plan Routine's Session and rejects ineligible co
   expect(
     await db.prepare("SELECT count(*) AS n FROM sessions").first("n"),
   ).toBe(0);
-  // Nothing to continue yet: the commenter hears how to start.
-  const guidance = await send({
-    ...event,
-    comment: { ...event.comment, body: "@tailos help" },
+  // Without a Routine for comments nothing starts.
+  const [saved] = (await d1Routines(db).list(owner.id, project.project.id))!;
+  await d1Routines(db).save(
+    owner.id,
+    project.project.id,
+    { ...commentRoutine, enabled: false },
+    saved,
+  );
+  expect((await send(event)).status).toBe(204);
+  expect(
+    await db
+      .prepare(
+        "SELECT json_extract(attributes, '$.reason') AS reason FROM diagnostic_events ORDER BY ingest_seq DESC LIMIT 1",
+      )
+      .first("reason"),
+  ).toBe("comment");
+  await d1Routines(db).save(owner.id, project.project.id, commentRoutine, {
+    id: saved!.id,
+    revision: 2,
   });
-  expect(guidance.status).toBe(202);
-  expect(schedule).not.toHaveBeenCalled();
-  expect(
-    await db.prepare("SELECT body FROM issue_guidance").first("body"),
-  ).toBe(planningGuidance);
-  expect(
-    await db.prepare("SELECT count(*) AS n FROM sessions").first("n"),
-  ).toBe(0);
   let rejectScheduling: (error: Error) => void = () => {};
   const scheduling = new Promise<void>((_resolve, reject) => {
     rejectScheduling = reject;
@@ -201,7 +184,7 @@ test("runs plan comments as the plan Routine's Session and rejects ineligible co
       .first<string>("execution_context"))!,
   );
   expect(context).toMatchObject({
-    instructions: planningPrompt,
+    instructions: commentRoutine.prompt,
     trigger: { kind: "github.issue-comment", issueNumber: 8 },
   });
   expect(context).not.toHaveProperty("mode");
@@ -209,11 +192,11 @@ test("runs plan comments as the plan Routine's Session and rejects ineligible co
     await db
       .prepare("SELECT body FROM session_messages WHERE seq = 1")
       .first("body"),
-  ).toBe("@tailos plan");
+  ).toBe("How should this work?");
   // A comment while the Turn runs waits in the same Session.
   const second = await send({
     ...event,
-    comment: { ...event.comment, id: 102, body: "@tailos choose option B" },
+    comment: { ...event.comment, id: 102, body: "> Which one?\n\nOption B" },
   });
   const secondReceipt: typeof receipt = await second.json();
   expect(secondReceipt.results).toEqual([
@@ -238,7 +221,7 @@ test("runs plan comments as the plan Routine's Session and rejects ineligible co
       )
       .bind(next)
       .first("body"),
-  ).toBe("@tailos choose option B");
+  ).toBe("> Which one?\n\nOption B");
   const receipt2 = { sessionId: started.sessionId };
   expect(
     (
@@ -252,7 +235,7 @@ test("runs plan comments as the plan Routine's Session and rejects ineligible co
 });
 
 test.for([false, true])(
-  "shows the plan Turn on the issue without waiting for scheduling (schedule fails: %s)",
+  "shows the comment's Turn on the issue without waiting for scheduling (schedule fails: %s)",
   async (scheduleFails, t) => {
     const DB = await createTestDb(t);
     const owner = "00000000-0000-4000-8000-000000000001";
@@ -275,7 +258,7 @@ test.for([false, true])(
       },
       owner,
     );
-    await d1Routines(DB).save(owner, project.project.id, planRoutine);
+    await d1Routines(DB).save(owner, project.project.id, commentRoutine);
     const schedule = vi.fn(async () => {
       if (scheduleFails) throw new Error("Alarm unavailable");
     });
@@ -294,7 +277,7 @@ test.for([false, true])(
         method: "POST",
         headers: {
           "X-GitHub-Event": "issue_comment",
-          "X-GitHub-Delivery": "planning-notification-order",
+          "X-GitHub-Delivery": "notification-order",
         },
         body: JSON.stringify({
           action: "created",
@@ -304,12 +287,12 @@ test.for([false, true])(
             default_branch: "main",
           },
           installation: { id: 19 },
-          issue: { number: 8, state: "open", title: "Plan", body: "Details" },
+          issue: { number: 8, state: "open", title: "Issue", body: "Details" },
           sender: { login: "allowed", type: "User" },
           comment: {
             id: 100,
             user: { login: "allowed", type: "User" },
-            body: "@tailos plan",
+            body: "How should this work?",
             html_url: "https://github.com/owner/repo/issues/8#issuecomment-100",
           },
         }),

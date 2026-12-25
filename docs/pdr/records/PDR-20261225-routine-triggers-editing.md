@@ -24,7 +24,7 @@ Routine の詳細ページ（`/{projectId}/routines/{routineId}`）の Edit ボ�
 - 編集できる項目は、名前（Name）、プロンプト（Instructions）、Model Provider・モデル・effort、Trigger。
 - Trigger は + ボタンで追加し、1 件ずつ削除できる。最後の 1 件は削除できず、10 件あると追加できない。一覧ページの New のモーダルでも同じ操作ができる。
 - Trigger ごとに、種類（GitHub event / Cron）と、それぞれの条件を編集できる。
-  - GitHub event: イベント。`Issue: labeled` ではラベルも編集でき、複数のラベルはカンマで区切って入力する。許可ユーザー（Allowed actors）はカンマまたは空白で区切って入力する。
+  - GitHub event: イベント。`Issue: labeled` ではラベルも編集でき、複数のラベルはカンマで区切って入力する。入力規則を共通にし、バックスラッシュはラベル名の文字として扱う。保存済みのラベル名にカンマが含まれる場合も、モーダルで保存するとカンマで分割される。許可ユーザー（Allowed actors）はカンマまたは空白で区切って入力する。
   - Cron: 頻度と時刻。
 - 編集中に Trigger の種類やイベントを変えてもよい。
 - 保存は既存の Routine 更新 API に、読み込んだ時点の `revision` を付けて送る。他で更新されていた場合は保存せず、競合のメッセージを表示する。

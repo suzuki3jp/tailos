@@ -10,12 +10,7 @@ export {
   saveRoutine,
   type RoutineSettings,
 } from "./api/mutations";
-export {
-  parseActors,
-  parseLabels,
-  requireLabels,
-  validateLabels,
-} from "./model/trigger-input";
+export { parseActors, parseLabels, requireLabels } from "./model/trigger-input";
 export {
   defaultSchedule,
   scheduleFrequencies,

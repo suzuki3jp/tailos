@@ -188,26 +188,22 @@ test("adding and removing a Trigger is a change, and saves the rest as they were
   expect(isRoutineChanged(routine, removed)).toBe(false);
 });
 
-test("preserves saved labels with commas when editing the prompt or adding labels", () => {
-  const triggers = [
+test("splits saved comma-containing labels on save and treats backslashes literally", () => {
+  const saved: Routine = {
+    ...routine,
+    triggers: [
+      {
+        type: "github.issue-label",
+        labels: ["review\\, urgent"],
+        allowedActors: ["alice"],
+      },
+    ],
+  };
+  expect(routineSettings(saved, routineDraft(saved)).triggers).toEqual([
     {
-      type: "github.issue-label" as const,
-      labels: ["review, urgent", "path\\label"],
+      type: "github.issue-label",
+      labels: ["review\\", "urgent"],
       allowedActors: ["alice"],
     },
-  ];
-  const saved = { ...routine, triggers };
-  const draft = routineDraft(saved);
-  expect(isRoutineChanged(saved, draft)).toBe(false);
-  expect(
-    routineSettings(saved, { ...draft, prompt: "Review this" }).triggers,
-  ).toEqual(triggers);
-  const [first] = draft.triggers;
-  if (!first) throw new Error("no trigger");
-  expect(
-    routineSettings(saved, {
-      ...draft,
-      triggers: [{ ...first, labels: first.labels + ", build" }],
-    }).triggers,
-  ).toMatchObject([{ labels: ["review, urgent", "path\\label", "build"] }]);
+  ]);
 });

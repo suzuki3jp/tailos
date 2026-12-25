@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
 import {
-  accountSessionsQueryOptions,
+  sidebarSessionsQueryOptions,
   type AccountSession,
 } from "@/entities/session";
 import { SidebarRecentSessions } from "./sidebar-recent-sessions";
@@ -41,7 +41,7 @@ test("lists up to ten account-wide Sessions once, marking the open and unread on
   first[0] = { ...session(1), unread: true };
   // A Session updated between pages can appear on both.
   const second = [session(8), ...[9, 10, 11].map(session)];
-  client.setQueryData(accountSessionsQueryOptions().queryKey, {
+  client.setQueryData(sidebarSessionsQueryOptions().queryKey, {
     pages: [
       { items: first, nextCursor: "next" },
       { items: second, nextCursor: null },
@@ -69,7 +69,7 @@ test("lists up to ten account-wide Sessions once, marking the open and unread on
 
 test("shows an empty list", () => {
   const client = new QueryClient();
-  client.setQueryData(accountSessionsQueryOptions().queryKey, {
+  client.setQueryData(sidebarSessionsQueryOptions().queryKey, {
     pages: [{ items: [], nextCursor: null }],
     pageParams: [""],
   });
@@ -94,7 +94,7 @@ test.each([
       defaultOptions: { queries: { retry: false } },
     });
     try {
-      await client.prefetchInfiniteQuery(accountSessionsQueryOptions());
+      await client.prefetchInfiniteQuery(sidebarSessionsQueryOptions());
       const html = render(client);
       expect(html.includes("Recent Sessions")).toBe(shown);
       expect(html.includes("Retry sessions")).toBe(shown);

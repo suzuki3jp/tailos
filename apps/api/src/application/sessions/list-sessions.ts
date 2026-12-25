@@ -29,8 +29,8 @@ export type SessionListStore = {
     limit: number,
     before?: SessionPosition,
     projectId?: string,
-    /** Only the Sessions this Routine keeps for its issues. */
-    routineId?: string,
+    /** A Routine ID includes its Sessions, null excludes all Routine Sessions. */
+    routineId?: string | null,
   ): Promise<SessionSummary[]>;
 };
 const position = v.strictObject({
@@ -54,7 +54,13 @@ export function sessionListInput(query: URLSearchParams) {
       return null;
     }
   }
-  return { limit, before };
+  const excludeRoutine = query.getAll("excludeRoutine");
+  if (
+    excludeRoutine.length > 1 ||
+    excludeRoutine.some((value) => value !== "true")
+  )
+    return null;
+  return { limit, before, excludeRoutine: excludeRoutine.length === 1 };
 }
 
 export async function listSessions(
@@ -62,14 +68,14 @@ export async function listSessions(
   ownerId: string,
   input: NonNullable<ReturnType<typeof sessionListInput>>,
   projectId?: string,
-  routineId?: string,
+  routineId?: string | null,
 ) {
   const rows = await store.list(
     ownerId,
     input.limit + 1,
     input.before,
     projectId,
-    routineId,
+    input.excludeRoutine ? null : routineId,
   );
   const items = rows.slice(0, input.limit);
   const last = items.at(-1);

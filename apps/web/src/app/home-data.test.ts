@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { prefetchNavigation } from "./home-data";
 import {
   accountSessionsQueryOptions,
+  sidebarSessionsQueryOptions,
   projectSessionsQueryOptions,
 } from "@/entities/session";
 import { accountProfileQueryOptions } from "@/entities/account";
@@ -82,7 +83,7 @@ test("starts the profile and both protected lists before awaiting either and hyd
   const projects = new QueryObserver(client, projectsQueryOptions());
   const sessions = new InfiniteQueryObserver(
     client,
-    accountSessionsQueryOptions(),
+    sidebarSessionsQueryOptions(),
   );
   const profile = new QueryObserver(client, accountProfileQueryOptions());
   const offProfile = profile.subscribe(() => {});
@@ -226,7 +227,7 @@ test.each([
     const projects = new QueryObserver(client, projectsQueryOptions());
     const sessions = new InfiniteQueryObserver(
       client,
-      accountSessionsQueryOptions(),
+      sidebarSessionsQueryOptions(),
     );
     const offProjects = projects.subscribe(() => {});
     const offSessions = sessions.subscribe(() => {});
@@ -319,4 +320,28 @@ test("management navigation prefetches the sidebar's Recent Sessions with the pr
   expect(state.queries.every((query) => query.state.status === "success")).toBe(
     true,
   );
+});
+
+test("home prefetches separate session lists for the sidebar and page", async () => {
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    const filtered = url.searchParams.get("excludeRoutine") === "true";
+    return Response.json({
+      items:
+        url.pathname === "/v1/sessions" && !filtered ? [{ id: "routine" }] : [],
+      nextCursor: null,
+    });
+  });
+  const client = new QueryClient();
+  hydrate(client, await prefetchNavigation("", true));
+  expect(
+    client.getQueryData(accountSessionsQueryOptions().queryKey),
+  ).toMatchObject({
+    pages: [{ items: [{ id: "routine" }] }],
+  });
+  expect(
+    client.getQueryData(sidebarSessionsQueryOptions().queryKey),
+  ).toMatchObject({
+    pages: [{ items: [] }],
+  });
 });

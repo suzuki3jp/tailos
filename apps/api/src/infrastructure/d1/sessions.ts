@@ -1,7 +1,17 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import type { RunStatus } from "@tailos/core/run-status";
 import { ExecutionContext, githubJobContext } from "@tailos/core/runner";
-import { and, asc, desc, eq, exists, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  isNotNull,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { SessionStore } from "@/application/sessions/create-session.ts";
 import {
@@ -133,6 +143,31 @@ export function d1Sessions(database: D1Database) {
         SessionListStore["list"]
       >
     ) {
+      const issueRoutine = db
+        .select({ id: routineSessions.sessionId })
+        .from(routineSessions)
+        .where(
+          and(
+            eq(routineSessions.sessionId, sessions.id),
+            typeof routineId === "string"
+              ? eq(routineSessions.routineId, routineId)
+              : undefined,
+          ),
+        );
+      const scheduledRoutine = db
+        .select({ id: triggerEvents.id })
+        .from(triggerEvents)
+        .innerJoin(runs, eq(runs.id, triggerEvents.runId))
+        .where(
+          and(
+            eq(runs.sessionId, sessions.id),
+            typeof routineId === "string"
+              ? eq(triggerEvents.routineId, routineId)
+              : isNotNull(triggerEvents.routineId),
+            eq(triggerEvents.source, "schedule"),
+            eq(triggerEvents.disposition, "started"),
+          ),
+        );
       const rows = await summaries()
         .where(
           and(
@@ -140,36 +175,12 @@ export function d1Sessions(database: D1Database) {
             projectId === undefined
               ? undefined
               : eq(sessions.projectId, projectId),
-            routineId === undefined
-              ? undefined
-              : or(
-                  exists(
-                    db
-                      .select({ id: routineSessions.sessionId })
-                      .from(routineSessions)
-                      .where(
-                        and(
-                          eq(routineSessions.sessionId, sessions.id),
-                          eq(routineSessions.ownerId, ownerId),
-                          eq(routineSessions.routineId, routineId),
-                        ),
-                      ),
-                  ),
-                  exists(
-                    db
-                      .select({ id: triggerEvents.id })
-                      .from(triggerEvents)
-                      .innerJoin(runs, eq(runs.id, triggerEvents.runId))
-                      .where(
-                        and(
-                          eq(runs.sessionId, sessions.id),
-                          eq(triggerEvents.routineId, routineId),
-                          eq(triggerEvents.source, "schedule"),
-                          eq(triggerEvents.disposition, "started"),
-                        ),
-                      ),
-                  ),
-                ),
+            routineId === null
+              ? and(notExists(issueRoutine), notExists(scheduledRoutine))
+              : undefined,
+            typeof routineId === "string"
+              ? or(exists(issueRoutine), exists(scheduledRoutine))
+              : undefined,
             before
               ? sql`(${sessions.updatedAt}, ${sessions.id}) < (${before.updatedAt}, ${before.id})`
               : undefined,

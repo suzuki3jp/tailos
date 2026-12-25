@@ -170,7 +170,11 @@ export function RoutineDetail({ projectId, routineId }: Props) {
         <div className="flex flex-col gap-2">
           <div className="flex shrink-0 flex-wrap items-center gap-3">
             <Switch
-              isSelected={routine.enabled}
+              isSelected={
+                toggle.isPending && toggle.variables.routine.id === routineId
+                  ? toggle.variables.enabled
+                  : routine.enabled
+              }
               isDisabled={toggle.isPending}
               onChange={(enabled) => toggle.mutate({ routine, enabled })}
             >
@@ -188,11 +192,6 @@ export function RoutineDetail({ projectId, routineId }: Props) {
               </Button>
             </div>
           </div>
-          {toggle.isPending && (
-            <p role="status" className="text-caption text-muted-foreground">
-              Saving…
-            </p>
-          )}
           {toggle.isError && (
             <p role="alert" className="max-w-80 text-caption text-destructive">
               {toggle.error.message}

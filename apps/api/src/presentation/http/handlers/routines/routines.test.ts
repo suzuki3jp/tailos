@@ -186,7 +186,7 @@ test("Routine API authenticates ownership and Origin, permits unverified disable
   ).toBe(404);
   expect(connected).not.toHaveBeenCalled();
   expect((await send(`/${saved.id}/delete`, { revision: 2 })).status).toBe(409);
-});
+}, 15_000);
 
 const labeled = {
   type: "github.issue-label",

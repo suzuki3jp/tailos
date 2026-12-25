@@ -135,7 +135,7 @@ test("relays the pinned Playwright MCP with the notes added", async (t) => {
   // The Agent closing the connection ends Playwright MCP too.
   input.end();
   expect(await exited).toBe(0);
-}, 30_000);
+});
 
 test("ends when Playwright MCP does, answering nothing more", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "tailos-browser-mcp-"));

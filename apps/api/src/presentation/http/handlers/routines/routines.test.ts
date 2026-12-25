@@ -116,6 +116,18 @@ test("Routine API authenticates ownership and Origin, permits unverified disable
   expect((await send("", { ...settings, model: "wrong" })).status).toBe(400);
   expect((await send("", { ...settings, effort: "max" })).status).toBe(400);
   connected.mockResolvedValue(true);
+  // An older model must survive editing even after its alias moves on.
+  const older = { ...claude, model: "claude-fable-5-1" };
+  const previous = await send("", older);
+  expect(previous.status).toBe(201);
+  const { id, revision }: { id: string; revision: number } =
+    await previous.json();
+  const updated = await send(`/${id}`, { ...older, revision, enabled: true });
+  expect(updated.status).toBe(200);
+  expect(await updated.json()).toMatchObject({
+    model: older.model,
+    effort: "max",
+  });
   const defaultModel = { ...settings, model: undefined };
   // Codex may pick any default model, and not every model offers "max".
   expect((await send("", { ...defaultModel, effort: "max" })).status).toBe(201);

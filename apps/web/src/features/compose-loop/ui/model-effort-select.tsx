@@ -28,21 +28,21 @@ const effortLabels: Record<string, string> = {
   xhigh: "Extra high",
   max: "Max",
   ultra: "Ultra",
+  persistent: "Persistent",
 };
 
-/** Models listed per provider before the rest move to "More models". */
-const listedModels = 5;
 const defaultEffort = "default";
 
-type Choice = { id: string; label: string; model?: string };
+type Choice = { id: string; label: string; model?: string; more?: boolean };
 
 /** A provider's default, then its models, newest first. */
 function modelChoices(engine: AgentEngine): Choice[] {
   return [
     { id: engine, label: `${agentEngineLabels[engine]} default` },
-    ...agentModels(engine).map(({ model, label }) => ({
+    ...agentModels(engine).map(({ model, label, more }) => ({
       id: `${engine}/${model}`,
       label,
+      more,
       model,
     })),
   ];
@@ -71,8 +71,8 @@ export function ModelEffortSelect({
     const choices = modelChoices(provider);
     return {
       engine: provider,
-      listed: choices.slice(0, listedModels + 1),
-      more: choices.slice(listedModels + 1),
+      listed: choices.filter((choice) => !choice.more),
+      more: choices.filter((choice) => choice.more),
     };
   });
   const withMore = providers.filter(({ more }) => more.length > 0);

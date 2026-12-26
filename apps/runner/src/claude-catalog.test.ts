@@ -14,9 +14,12 @@ test("the model catalog matches the Agent SDK the Runner installs", async () => 
   expect(installed).toBe(claudeCatalogVersion);
 });
 
-test("Fable 5.1 stays in More models alongside the current Fable", () => {
-  const current = claudeModels.filter((model) => !model.more);
-  const more = claudeModels.filter((model) => model.more);
-  expect(current.map(({ model }) => model)).toContain("claude-fable-5-2");
-  expect(more.map(({ model }) => model)).toContain("claude-fable-5-1");
+test.each([
+  ["claude-opus-5-6", "claude-opus-5-5"],
+  ["claude-sonnet-5-6", "claude-sonnet-5-5"],
+  ["claude-fable-5-2", "claude-fable-5-1"],
+])("%s keeps %s in More models", (current, previous) => {
+  expect(claudeModels.find(({ model }) => model === current)).toBeDefined();
+  expect(claudeModels.find(({ model }) => model === current)?.more).toBeFalsy();
+  expect(claudeModels.find(({ model }) => model === previous)?.more).toBe(true);
 });

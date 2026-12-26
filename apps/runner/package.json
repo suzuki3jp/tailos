@@ -8,7 +8,7 @@
     "typecheck": "tsc -b --stopBuildOnErrors"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.353",
+    "@anthropic-ai/claude-agent-sdk": "0.3.358",
     "@openai/codex": "0.179.0",
     "@playwright/mcp": "0.0.86",
     "@types/node": "22.19.0",

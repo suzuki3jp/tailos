@@ -36,7 +36,7 @@ ENV TAILOS_GIT_STATE_DIR=/app/git-state
 ENV TAILOS_WORK_DIR=/work
 # The Agent SDK ships Claude Code as a platform binary, so it stays out of the
 # bundle. Keep these versions equal to apps/runner/package.json.
-ENV TAILOS_CLAUDE_AGENT_SDK_VERSION=0.3.353
+ENV TAILOS_CLAUDE_AGENT_SDK_VERSION=0.3.358
 RUN npm install --prefix /app --ignore-scripts --no-save \
     @anthropic-ai/claude-agent-sdk@${TAILOS_CLAUDE_AGENT_SDK_VERSION} zod@4.6.7
 # Owned by root, so that the Agent's commands, which run as node without a

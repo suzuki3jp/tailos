@@ -92,3 +92,24 @@
   line-height: 1.5;
   white-space: pre;
 }
+
+.codeBlock {
+  position: relative;
+}
+
+.codeBlock pre {
+  padding-inline-end: 2.75rem;
+}
+
+.copyButton {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+}
+
+@media (hover: hover) {
+  .codeBlock:not(:hover):not(:focus-within) .copyButton {
+    opacity: 0;
+    pointer-events: none;
+  }
+}

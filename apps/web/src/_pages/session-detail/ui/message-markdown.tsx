@@ -23,12 +23,12 @@ const pre: NonNullable<Components["pre"]> = ({ children, node }) => {
           typeof name === "string" && name.startsWith("language-"),
       )
     : undefined;
-  if (!languageClass || text?.type !== "text") return <pre>{children}</pre>;
+  if (text?.type !== "text") return <pre>{children}</pre>;
 
   return (
     <MessageCodeBlock
       source={text.value}
-      language={languageClass.slice("language-".length).toLowerCase()}
+      language={languageClass?.slice("language-".length).toLowerCase()}
     />
   );
 };

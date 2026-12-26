@@ -9,12 +9,12 @@ class SessionRequestError extends Error {
   }
 }
 
-export function sessionQueryOptions(id: string) {
+export function sessionQueryOptions(id: string, client = api) {
   return queryOptions({
     queryKey: ["sessions", id],
     queryFn: async ({ signal }) => {
-      const response = await api.sessions[":id"].$get(
-        { param: { id } },
+      const response = await client.sessions[":id"].$get(
+        { param: { id: encodeURIComponent(id) } },
         { init: { signal } },
       );
       return response.ok ? await response.json() : { error: response.status };

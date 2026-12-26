@@ -54,7 +54,7 @@ export function StartSessionComposer({ autoFocus }: { autoFocus?: boolean }) {
       startSession(input),
     onSuccess: async ({ sessionId, projectId }) => {
       await invalidateSessionLists(queryClient, projectId);
-      router.push(sessionPath(sessionId, projectId));
+      router.push(sessionPath(sessionId));
     },
   });
   const submit = (input: LoopMessage) => {

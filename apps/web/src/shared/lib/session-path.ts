@@ -1,6 +1,5 @@
-export function sessionPath(id: string, projectId?: string | null) {
-  const path = `/sessions/${encodeURIComponent(id)}`;
-  return projectId ? `/${encodeURIComponent(projectId)}${path}` : path;
+export function sessionPath(id: string) {
+  return `/sessions/${encodeURIComponent(id)}`;
 }
 
 /** The page that starts a Session, with the Project chosen. */

@@ -38,7 +38,7 @@ function SidebarSessionItem({
   return (
     <li className="px-6">
       <Link
-        href={sessionPath(session.id, session.project?.id)}
+        href={sessionPath(session.id)}
         aria-current={active ? "page" : undefined}
         title={session.title}
         className="flex items-center rounded-sm py-1.5 pr-1.5 pl-3 text-body text-foreground-strong hover:bg-sidebar-accent aria-[current=page]:bg-sidebar-selected"

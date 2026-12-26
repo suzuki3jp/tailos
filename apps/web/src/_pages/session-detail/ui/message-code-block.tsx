@@ -1,3 +1,6 @@
+import { IconCopy, IconCheck, IconX } from "@tabler/icons-react";
+import { Button } from "@/shared/ui/design-systems";
+import styles from "./message-markdown.module.css";
 import { Fragment, useEffect, useState } from "react";
 import type { ThemedToken } from "shiki/types";
 
@@ -6,7 +9,7 @@ export function MessageCodeBlock({
   language,
 }: {
   source: string;
-  language: string;
+  language: string | undefined;
 }) {
   const [highlight, setHighlight] = useState<{
     source: string;
@@ -16,7 +19,7 @@ export function MessageCodeBlock({
 
   useEffect(() => {
     // The initial HTML includes readable code. Grammars load only in the browser.
-    if (import.meta.env.SSR) return;
+    if (!language || import.meta.env.SSR) return;
     let current = true;
     void import("./highlight-message-code")
       .then(({ highlightMessageCode }) =>
@@ -34,7 +37,11 @@ export function MessageCodeBlock({
   }, [source, language]);
 
   let code = <>{source}</>;
-  if (highlight?.source === source && highlight.language === language) {
+  if (
+    language &&
+    highlight?.source === source &&
+    highlight.language === language
+  ) {
     let end = 0;
     const spans = highlight.tokens.map((token) => {
       // Copy gaps and line endings from the original source.
@@ -55,8 +62,47 @@ export function MessageCodeBlock({
     );
   }
   return (
-    <pre>
-      <code>{code}</code>
-    </pre>
+    <div className={styles.codeBlock}>
+      <pre>
+        <code>{code}</code>
+      </pre>
+      <CopyCodeButton key={source} source={source} />
+    </div>
+  );
+}
+
+const copyStates = {
+  idle: { Icon: IconCopy, label: "コードをコピー" },
+  success: { Icon: IconCheck, label: "コピーしました" },
+  error: { Icon: IconX, label: "コピーできませんでした" },
+};
+
+function CopyCodeButton({ source }: { source: string }) {
+  const [result, setResult] = useState<"success" | "error">();
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(() => setResult(undefined), 2000);
+    return () => clearTimeout(timer);
+  }, [result]);
+
+  const { Icon, label } = copyStates[result ?? "idle"];
+  return (
+    <Button
+      className={styles.copyButton}
+      variant="outline"
+      size="icon-sm"
+      aria-label={label}
+      title={label}
+      onPress={async () => {
+        try {
+          await navigator.clipboard.writeText(source);
+          setResult("success");
+        } catch {
+          setResult("error");
+        }
+      }}
+    >
+      <Icon aria-hidden="true" />
+    </Button>
   );
 }

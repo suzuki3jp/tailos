@@ -90,6 +90,7 @@ test("renders fenced code as readable text before loading a grammar", () => {
     "<pre><code>  const value = &quot;&lt;markup&gt;&quot;;\n</code></pre>",
   );
   expect(html).toContain("<pre><code>  plain code\n</code></pre>");
+  expect(html.match(/aria-label="コードをコピー"/g)).toHaveLength(2);
 });
 
 test("Shiki colors a language alias while retaining the positions of code tokens", async () => {

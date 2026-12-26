@@ -95,7 +95,7 @@ function CopyCodeButton({ source }: { source: string }) {
       title={label}
       onPress={async () => {
         try {
-          await navigator.clipboard.writeText(source);
+          await navigator.clipboard.writeText(source.replace(/\n$/, ""));
           setResult("success");
         } catch {
           setResult("error");

@@ -34,7 +34,7 @@ export function SessionRow({
   return (
     <div className="space-y-1.5 p-3">
       <Link
-        href={sessionPath(session.id, session.project?.id)}
+        href={sessionPath(session.id)}
         title={session.title}
         className="flex items-center gap-3 rounded-sm text-foreground hover:underline"
       >

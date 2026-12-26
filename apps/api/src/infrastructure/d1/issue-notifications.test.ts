@@ -81,9 +81,7 @@ test("durable deduplication, exclusive lease, terminal race and separate reruns"
     async (actualTarget, _marker, body, id) => {
       expect(actualTarget).toEqual(target);
       expect(body).toContain("tailos-failed-v1.png");
-      expect(body).toContain(
-        `https://tailos.app/project%2Fid/sessions/${next.sessionId})`,
-      );
+      expect(body).toContain(`https://tailos.app/sessions/${next.sessionId})`);
       expect(id).toBeNull();
       return 43;
     },
@@ -189,7 +187,6 @@ test("comment renders only image and session link plus hidden marker", () => {
     commentBody("https://tailos.app", {
       run_id: "run",
       session_id: "session",
-      project_id: null,
       desired_state: "processing",
     }),
   ).toBe(

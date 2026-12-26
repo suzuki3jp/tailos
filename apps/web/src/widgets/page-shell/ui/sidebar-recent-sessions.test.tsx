@@ -51,14 +51,14 @@ test("lists up to ten account-wide Sessions once, marking the open and unread on
   try {
     const html = render(client, "s2");
     expect(html).toContain("Recent Sessions");
-    expect(html.match(/href="\/p1\/sessions\/s\d+"/g)).toEqual(
+    expect(html.match(/href="\/sessions\/s\d+"/g)).toEqual(
       Array.from(
         { length: 10 },
-        (_, index) => `href="/p1/sessions/s${index + 1}"`,
+        (_, index) => `href="/sessions/s${index + 1}"`,
       ),
     );
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-    expect(html).toMatch(/href="\/p1\/sessions\/s2"[^>]*aria-current="page"/);
+    expect(html).toMatch(/href="\/sessions\/s2"[^>]*aria-current="page"/);
     // Run state is not read state.
     expect(html.match(/Unread/g)).toHaveLength(1);
     expect(html).not.toContain("Load more");

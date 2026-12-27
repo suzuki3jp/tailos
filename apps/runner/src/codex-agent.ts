@@ -31,6 +31,7 @@ import {
 import { trustEnvironment } from "@/egress.ts";
 import { browserCdpUrl } from "@tailos/core/browser";
 import { browserMcpServer, browserServerName } from "@/browser-mcp.ts";
+import { imageMcpServer, imageServerName } from "@/image-mcp.ts";
 import { inspectionMcpServer, inspectionServerName } from "@/inspection-mcp.ts";
 import {
   agentCommandEnvironment,
@@ -165,6 +166,17 @@ const launchCodex: LaunchCodex = (
       `mcp_servers.${inspectionServerName}.url=${JSON.stringify(inspectionMcpServer.url)}`,
       "-c",
       `mcp_servers.${inspectionServerName}.default_tools_approval_mode="approve"`,
+      // Images are for pull requests and issues, so only with a repository.
+      ...(environment
+        ? [
+            "-c",
+            `mcp_servers.${imageServerName}.command=${JSON.stringify(imageMcpServer.command)}`,
+            "-c",
+            `mcp_servers.${imageServerName}.args=${JSON.stringify(imageMcpServer.args)}`,
+            "-c",
+            `mcp_servers.${imageServerName}.default_tools_approval_mode="approve"`,
+          ]
+        : []),
     ],
     {
       cwd: directory,

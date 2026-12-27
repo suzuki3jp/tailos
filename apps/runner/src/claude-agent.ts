@@ -43,6 +43,7 @@ import {
   withDiagnosticSpan,
 } from "@/diagnostic-operations.ts";
 import { browserMcpServer, browserServerName } from "@/browser-mcp.ts";
+import { imageMcpServer, imageServerName } from "@/image-mcp.ts";
 import { inspectionMcpServer, inspectionServerName } from "@/inspection-mcp.ts";
 
 type ClaudeJob = Extract<RepositoryJob, { engine: "claude" }>;
@@ -65,6 +66,7 @@ const githubToolLocalName = "github_get";
 // The names Claude Code gives the tools of an SDK MCP server.
 const githubToolName = `mcp__${tailosServerName}__${githubToolLocalName}`;
 const browserToolNames = `mcp__${browserServerName}__*`;
+const imageToolNames = `mcp__${imageServerName}__*`;
 const inspectionToolNames = `mcp__${inspectionServerName}__*`;
 
 // The SDK ships Claude Code as a platform-specific binary, so the image
@@ -510,6 +512,7 @@ async function runTurns(
                 ...tailosToolNames,
                 browserToolNames,
                 inspectionToolNames,
+                ...(writable ? [imageToolNames] : []),
               ],
               skills: "all",
               mcpServers: {
@@ -520,6 +523,8 @@ async function runTurns(
                   join(environment, "browser"),
                 ),
                 [inspectionServerName]: inspectionMcpServer,
+                // Images are for pull requests and issues.
+                ...(writable && { [imageServerName]: imageMcpServer }),
               },
             }
           : // Revisions may only summarize the existing answer.

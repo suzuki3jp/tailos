@@ -2,7 +2,7 @@
 schema: 1
 id: PDR-20261208-pr-screenshot-images
 key: publication.pr-images
-status: accepted
+status: superseded
 date: "2026-12-08"
 areas: [github, agent, security, api]
 keywords: [PR, pull request, 画像, スクリーンショット, スクショ, 添付, 公開 URL, R2, Cloudflare Access, camo, user-attachments, gh --attach, GitHub App, Before After]

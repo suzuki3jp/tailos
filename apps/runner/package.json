@@ -3,12 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --external:@anthropic-ai/claude-agent-sdk --external:zod --outfile=dist/runner.cjs && esbuild src/browser-mcp-main.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/browser-mcp.cjs",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --external:@anthropic-ai/claude-agent-sdk --external:zod --outfile=dist/runner.cjs && esbuild src/browser-mcp-main.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/browser-mcp.cjs && esbuild src/image-mcp-main.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/image-mcp.cjs",
     "test": "node --test scripts/check-bundle.mjs && vitest run --fsModuleCachePath node_modules/.vitest-cache",
     "typecheck": "tsc -b --stopBuildOnErrors"
   },
   "devDependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.353",
+    "@modelcontextprotocol/server": "2.4.0",
     "@openai/codex": "0.179.0",
     "@playwright/mcp": "0.0.86",
     "@types/node": "22.19.0",

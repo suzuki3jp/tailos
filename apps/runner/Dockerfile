@@ -42,7 +42,7 @@ RUN npm install --prefix /app --ignore-scripts --no-save \
 # Owned by root, so that the Agent's commands, which run as node without a
 # sandbox, cannot rewrite these files. The running Runner shares their user and
 # is not protected.
-COPY dist/runner.cjs dist/browser-mcp.cjs ./
+COPY dist/runner.cjs dist/browser-mcp.cjs dist/image-mcp.cjs ./
 COPY entrypoint.sh /usr/local/bin/tailos-runner
 USER node
 EXPOSE 8080

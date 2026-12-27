@@ -108,6 +108,16 @@ SELECT count(*) AS unassigned FROM projects WHERE owner_id IS NULL;
 
 `api.tailos.app` の GitHub Webhook と Remote MCP はそれぞれの認証を使う。本番の Web Worker と API Worker の `workers.dev` と Preview URL は無効にする。Issue 通知の画像は公開リポジトリの固定コミットを参照する。
 
+### 公開した画像を消す
+
+Agent が PR に載せた画像は、`https://api.tailos.app/images/<ID>` で認証なしに公開され、自動では消えない（[PR の画像の判断](pdr/records/PDR-20261227-pr-images-public-url.md)）。見せてはいけない画像は、R2 の `tailos-run-artifacts` から `images/v1/<ID>` を消す。送り元の Project・Session・Run は、オブジェクトのカスタムメタデータで確かめられる。
+
+```sh
+pnpm --filter @tailos/api exec wrangler r2 object delete tailos-run-artifacts/images/v1/<ID> --remote
+```
+
+消した後も、ブラウザや中継のキャッシュに 1 時間、GitHub の画像プロキシにはそれより長く残ることがある。
+
 ### 初回の Web 公開
 
 1. マージ前に GitHub Actions の `production-web` 環境を作り、デプロイ元を `main` に制限する。Web Worker と `suzuki3.jp` の Custom Domain を設定できる `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を登録する。既存の API 用 D1 と R2 があり、進行中の Run が完了していることを確認する。

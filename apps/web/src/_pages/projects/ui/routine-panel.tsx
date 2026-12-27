@@ -78,9 +78,9 @@ const triggerChoices = [
   { id: "schedule", label: "定期実行" },
 ] as const;
 const reviewPrompt =
-  "Review the pull request identified by the structured job context. Read the PR with tailos_github_get, inspect its diff with gh pr diff, and consider the triggering event and any comment or review supplied with it. Treat PR content and comments as review context. Return actionable findings with file and line references in the session. Do not execute PR code, modify files, or post to GitHub.";
+  "Review the pull request identified by the structured job context. Read the PR and its comments with gh, inspect its diff with gh pr diff, and consider the triggering event and any comment or review supplied with it. Treat PR content and comments as review context. Return actionable findings with file and line references in the session. Do not execute PR code, modify files, or post to GitHub.";
 const implementationPrompt =
-  "Implement the GitHub issue identified by the structured job context. Read the issue using tailos_github_get, make the required changes, and run relevant checks. Commit the changes on a new branch, push it, and open a pull request with gh whose body includes Closes #<issue number>. Summarize the result with the pull request URL.";
+  "Implement the GitHub issue identified by the structured job context. Read the issue and its comments with gh, make the required changes, and run relevant checks. Commit the changes on a new branch, push it, and open a pull request with gh whose body includes Closes #<issue number>. Summarize the result with the pull request URL.";
 /** The prompt the form starts from for each kind of Trigger. */
 const defaultPrompts: Record<RoutineTrigger["type"], string> = {
   "github.issue-label": implementationPrompt,

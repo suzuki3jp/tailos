@@ -2,14 +2,13 @@ import { expect, test } from "vitest";
 import {
   currentInstructions,
   implementationPrompt,
-  legacyImplementationPrompt,
+  legacyImplementationPrompts,
 } from "./routines.ts";
 import { readSettings } from "./single-trigger.ts";
 
 test("a Turn carrying an old default prompt gets the current one", () => {
-  expect(currentInstructions(legacyImplementationPrompt)).toBe(
-    implementationPrompt,
-  );
+  for (const prompt of legacyImplementationPrompts)
+    expect(currentInstructions(prompt)).toBe(implementationPrompt);
   expect(currentInstructions("Plan it my way.")).toBe("Plan it my way.");
   expect(currentInstructions(undefined)).toBeUndefined();
 });

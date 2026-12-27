@@ -10,7 +10,7 @@ import {
 import type { IssueMessage } from "@/application/triggers/admit-trigger.ts";
 import {
   implementationPrompt,
-  legacyImplementationPrompt,
+  legacyImplementationPrompts,
   type RoutineSettings,
 } from "@/application/routines/routines.ts";
 const owner = "00000000-0000-4000-8000-000000000001";
@@ -120,9 +120,11 @@ test("migration preserves label configuration as an enabled Routine and removes 
     (change) => change.routineId === id,
   );
   // The default prompt said Tailos publishes; a later migration gives it the
-  // prompt that asks the Agent to open the pull request.
+  // prompt that asks the Agent to open the pull request, and another the one
+  // that names gh.
   expect(changes.map((change) => change.actorId).sort()).toEqual([
     "migration:git-publication",
+    "migration:read-with-gh",
     "migration:routines",
   ]);
   expect(changes.every((change) => change.createdAt > 2)).toBe(true);
@@ -141,27 +143,43 @@ test("migration preserves label configuration as an enabled Routine and removes 
 test.for([
   {
     migration: "0015_",
-    oldDefault: legacyImplementationPrompt,
+    oldDefault: legacyImplementationPrompts[0],
     newDefault: implementationPrompt,
     trigger: { version: 1, type: "github.issue-label", label: "build" },
-    updatedBy: "migration:git-publication",
+    changes: ["migration:git-publication", "migration:read-with-gh"],
   },
   {
     migration: "0016_",
     oldDefault:
       "Plan the GitHub issue identified by the structured job context, answering the new message from a permitted user. Read the issue using tailos_github_get. Do not implement or publish changes. Post your reply on the issue as a comment with gh issue comment, without mentioning anyone with @, and give the same reply in your answer.",
     newDefault:
-      "Plan the GitHub issue identified by the structured job context, answering the new message from a permitted user. Read the issue using tailos_github_get and investigate the repository. Do not implement or publish changes. Reply with a concrete plan with assumptions, affected files, implementation steps and validation methods. Include questions if needed, then end this turn without waiting for answers; questions alone are a complete reply. Post your reply on the issue as a comment with gh issue comment, without mentioning anyone with @, and give the same reply in your answer.",
+      "Plan the GitHub issue identified by the structured job context, answering the new message from a permitted user. Read the issue and its comments with gh and investigate the repository. Do not implement or publish changes. Reply with a concrete plan with assumptions, affected files, implementation steps and validation methods. Include questions if needed, then end this turn without waiting for answers; questions alone are a complete reply. Post your reply on the issue as a comment with gh issue comment, without mentioning anyone with @, and give the same reply in your answer.",
     trigger: {
       version: 1,
       type: "github.issue-comment",
       command: "plan",
     },
-    updatedBy: "migration:planning-prompt",
+    changes: ["migration:planning-prompt", "migration:read-with-gh"],
+  },
+  {
+    migration: "0018_",
+    oldDefault: legacyImplementationPrompts[1],
+    newDefault: implementationPrompt,
+    trigger: { version: 1, type: "github.issue-label", label: "build" },
+    changes: ["migration:read-with-gh"],
+  },
+  {
+    migration: "0018_",
+    oldDefault:
+      "Review the pull request identified by the structured job context. Read the PR with tailos_github_get, inspect its diff with gh pr diff, and consider the triggering event and any comment or review supplied with it. Treat PR content and comments as review context. Return actionable findings with file and line references in the session. Do not execute PR code, modify files, or post to GitHub.",
+    newDefault:
+      "Review the pull request identified by the structured job context. Read the PR and its comments with gh, inspect its diff with gh pr diff, and consider the triggering event and any comment or review supplied with it. Treat PR content and comments as review context. Return actionable findings with file and line references in the session. Do not execute PR code, modify files, or post to GitHub.",
+    trigger: { version: 1, type: "github.pr-opened" },
+    changes: ["migration:read-with-gh"],
   },
 ])(
-  "migration $migration gives Routines with the old default prompt the new one, and keeps written prompts",
-  async ({ migration, oldDefault, newDefault, trigger, updatedBy }, t) => {
+  "migration $migration brings Routines with the old default prompt to the current one, and keeps written prompts",
+  async ({ migration, oldDefault, newDefault, trigger, changes }, t) => {
     const projectId = crypto.randomUUID();
     const routine = (id: string, prompt: string, deletedAt: number | null) => [
       id,
@@ -215,8 +233,8 @@ test.for([
     const byId = new Map(rows.map((row) => [row.id, row]));
     expect(byId.get(kept)).toMatchObject({
       prompt: newDefault,
-      revision: 2,
-      updated_by: updatedBy,
+      revision: 1 + changes.length,
+      updated_by: changes.at(-1),
     });
     expect(byId.get(written)).toMatchObject({
       prompt: "Implement it my way.",

@@ -9,7 +9,7 @@ import { hashRunLease, newRunLease } from "@/infrastructure/auth/run-lease.ts";
 import { GitHubApp } from "@/infrastructure/github/app.ts";
 import {
   implementationPrompt,
-  legacyImplementationPrompt,
+  legacyImplementationPrompts,
 } from "@/application/routines/routines.ts";
 import {
   maxPushedBranches,
@@ -336,7 +336,7 @@ test("a Claude Turn gets a placeholder token, and only its egress gets the real 
       model: "claude-opus-5-5",
       effort: "max",
       // A Session started before the Agent opened pull requests itself.
-      instructions: legacyImplementationPrompt,
+      instructions: legacyImplementationPrompts[0],
     },
   });
 
@@ -596,7 +596,6 @@ test.for([{ oversized: false }, { oversized: true }])(
       engine: "codex",
       prompt,
     }))!;
-    const contentHash = "c".repeat(64);
     const receipt = await admitIssueMessage(DB, {
       source: "github.issue-comment",
       idempotencyKey: "comment-100",
@@ -626,7 +625,6 @@ test.for([{ oversized: false }, { oversized: true }])(
         trigger: {
           kind: "github.issue-comment",
           issueNumber: 3,
-          issueContentHash: contentHash,
         },
       }),
       timeoutMs: 60_000,
@@ -654,11 +652,7 @@ test.for([{ oversized: false }, { oversized: true }])(
       const job = JSON.parse(String(init.body));
       // It runs with the same permissions as any other Turn.
       expect(job).not.toHaveProperty("mode");
-      expect(job.githubContext).toEqual({
-        kind: "issue",
-        number: 3,
-        contentHash,
-      });
+      expect(job.githubContext).toEqual({ kind: "issue", number: 3 });
       // The Routine says what to do; the comment is the message.
       expect(job.prompt).toBe(prompt);
       expect(job.message).toBe(requestBody);

@@ -8,7 +8,6 @@ import {
   createTestOperator,
   testLoginBindings,
 } from "@/infrastructure/auth/testing.ts";
-import { githubIssueDigest } from "@tailos/core/runner";
 
 test("signed label webhook runs the saved Routine with the Project settings", async (t) => {
   const db = await createTestDb(t);
@@ -154,7 +153,6 @@ test("signed label webhook runs the saved Routine with the Project settings", as
     trigger: {
       kind: "github.issue-label",
       issueNumber: event.issue.number,
-      issueContentHash: await githubIssueDigest(event.issue),
       label: "build",
     },
   });

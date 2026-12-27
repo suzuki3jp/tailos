@@ -22,12 +22,6 @@ import {
   diagnosticErrorBody,
   withDiagnosticSpan,
 } from "@/diagnostic-operations.ts";
-import {
-  createGitHubReader,
-  githubTool,
-  githubToolCallSchema,
-  readGitHubTool,
-} from "@/github-tool.ts";
 import { trustEnvironment } from "@/egress.ts";
 import { browserCdpUrl } from "@tailos/core/browser";
 import { browserMcpServer, browserServerName } from "@/browser-mcp.ts";
@@ -182,10 +176,7 @@ const launchCodex: LaunchCodex = (
   );
 };
 
-export function createCodexAgent(
-  launch = launchCodex,
-  http = fetch,
-): AgentAdapter {
+export function createCodexAgent(launch = launchCodex): AgentAdapter {
   return {
     async run(job, signal, cwd, diagnostics, conversation) {
       if (job.engine !== "codex") throw new Error("Invalid Codex job");
@@ -218,7 +209,6 @@ export function createCodexAgent(
           cwd ?? directory,
           job,
           signal,
-          http,
           diagnostics,
           conversation && {
             ...conversation,
@@ -279,7 +269,6 @@ async function runTurn(
   cwd: string,
   job: Extract<RunnerJob, { engine: "codex" }>,
   signal: AbortSignal,
-  http: typeof fetch,
   diagnostics?: Diagnostics,
   conversation?: Conversation & {
     started(thread: { id: string; path?: string }): void;
@@ -296,16 +285,6 @@ async function runTurn(
     rpc.close();
     throw new Error("GitHub context requires a repository checkout");
   }
-  const githubReader = job.checkout
-    ? createGitHubReader(
-        job.checkout,
-        signal,
-        http,
-        job.githubContext?.number,
-        job.githubContext?.contentHash,
-        job.githubContext?.kind,
-      )
-    : undefined;
   const abort = () => rpc.close();
   signal.addEventListener("abort", abort, { once: true });
   const access = job.access;
@@ -364,15 +343,6 @@ async function runTurn(
     // A conversation from before may still offer a tool that is gone.
     if (method === "item/tool/call" && v.is(retiredToolCallSchema, params))
       return retiredToolResult(params.tool);
-    if (method === "item/tool/call" && githubReader && threadId) {
-      const call = v.parse(githubToolCallSchema, params);
-      if (call.threadId !== threadId) throw new Error("Unexpected tool thread");
-      return readGitHubTool(githubReader, call.arguments, {
-        name: githubTool.name,
-        diagnostics,
-        parentSpan: agentSpan,
-      });
-    }
     if (method !== "account/chatgptAuthTokens/refresh")
       throw new Error("Interactive requests are disabled");
 
@@ -528,9 +498,6 @@ async function runTurn(
         ...threadOptions,
         // A Session's conversation is kept for its next Turn.
         ephemeral: !conversation,
-        ...(job.checkout && {
-          dynamicTools: [githubTool],
-        }),
       }),
     );
     threadId = thread.thread.id;
@@ -550,9 +517,7 @@ async function runTurn(
     const result = await runAgentTurns({
       job,
       signal,
-      prompt:
-        continuityNotice(lostWork, lostConversation) +
-        agentPrompt(job, githubTool.name),
+      prompt: continuityNotice(lostWork, lostConversation) + agentPrompt(job),
       sensitive,
       failure: () => failure,
       async turn(prompt, _revision, timeoutMs) {
@@ -585,12 +550,6 @@ async function runTurn(
           await completed;
           signal.throwIfAborted();
           if (failure) throw failure;
-          if (githubReader && !githubReader.isSourceRead())
-            throw new Error(
-              job.githubContext?.kind === "pull_request"
-                ? "The assigned GitHub pull request was not read completely"
-                : "The assigned GitHub issue was not read completely",
-            );
           return reply;
         } finally {
           clearTimeout(revisionTimer);

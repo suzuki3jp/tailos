@@ -198,7 +198,6 @@ test("scopes project session pages by owner and project, including histories of 
   });
   expect(JSON.stringify(payload)).not.toContain('"jobContext"');
 
-  const contentHash = "a".repeat(64);
   await db
     .prepare("UPDATE runs SET execution_context = ? WHERE id = 'run'")
     .bind(
@@ -218,7 +217,8 @@ test("scopes project session pages by owner and project, including histories of 
           kind: "github.issue-label",
           label: "start",
           issueNumber: 166,
-          issueContentHash: contentHash,
+          // Kept by Runs from when Tailos compared the content.
+          issueContentHash: "a".repeat(64),
         },
       }),
     )
@@ -227,12 +227,11 @@ test("scopes project session pages by owner and project, including histories of 
   expect(triggered).toMatchObject({
     detail: {
       runs: [{ engine: "codex", model: "gpt-5.5", effort: "high" }],
-      messages: [
-        { jobContext: { github: { kind: "issue", number: 166, contentHash } } },
-      ],
+      messages: [{ jobContext: { github: { kind: "issue", number: 166 } } }],
     },
   });
   expect(JSON.stringify(triggered)).not.toContain('"executionContext"');
+  expect(JSON.stringify(triggered)).not.toContain("contentHash");
 });
 
 test("lists only the Sessions a Routine keeps for the owner", async (t) => {

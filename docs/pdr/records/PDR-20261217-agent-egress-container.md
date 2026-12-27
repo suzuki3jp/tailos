@@ -17,7 +17,6 @@ paths:
   - apps/runner/src/claude-agent.ts
   - apps/runner/src/egress.ts
   - apps/runner/src/git-workspace.ts
-  - apps/runner/src/github-tool.ts
   - apps/runner/src/server.ts
   - packages/core/src/runner.ts
 symbols: [GitHubEgress, RunnerJob, RepositoryTarget, interceptOutboundHttps, createRunnerServer, runInGitWorkspace]

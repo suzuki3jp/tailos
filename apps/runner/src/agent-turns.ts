@@ -14,20 +14,39 @@ const repositoryReplySchema = v.object({
   sessionTitle: v.optional(v.unknown()),
 });
 
-// The first input of a Run. `githubTool` is the name the Agent calls the
-// Tailos tool by, which differs between Agent runtimes.
-export function agentPrompt(job: RepositoryJob, githubTool: string) {
-  const sourceContext = job.githubContext
-    ? "\n\nJob context (JSON):\n" +
-      JSON.stringify({ github: job.githubContext }) +
-      `\nBefore doing the requested work, call ${githubTool} for this issue and read every body page by following nextBodyOffset until null. If retrieval fails, retry or report failure; do not guess the issue content.\n\n`
-    : "";
+// How the Agent reads what started the Run. Without --json, gh leaves out the
+// body when it prints comments.
+const githubItems = {
+  issue: {
+    name: "issue",
+    command: "issue view",
+    fields: "title,body,comments",
+  },
+  pull_request: {
+    name: "pull request",
+    command: "pr view",
+    fields: "title,body,comments,reviews",
+  },
+} as const;
+
+function sourceContext({ githubContext }: RepositoryJob) {
+  if (!githubContext) return "";
+  const { name, command, fields } = githubItems[githubContext.kind];
+  return (
+    "\n\nJob context (JSON):\n" +
+    JSON.stringify({ github: githubContext }) +
+    `\nThe content of this ${name} is not included here. Read it with gh, for example: gh ${command} ${githubContext.number} --json ${fields}\n\n`
+  );
+}
+
+// The first input of a Run.
+export function agentPrompt(job: RepositoryJob) {
   const sessionTitleInstruction = job.checkout
     ? "\n\nReturn sessionTitle with a concise, single-line summary of the conversation purpose in its primary language (1–100 UTF-16 code units, no control characters). If unavailable, use null."
     : "";
   return (
-    sourceContext +
-    workPrompt(job, githubTool) +
+    sourceContext(job) +
+    workPrompt(job) +
     sessionTitleInstruction +
     "\nDuring the work, provide concise progress messages at meaningful phase changes. Keep these separate from the final structured answer. Do not include credentials or private reasoning."
   );
@@ -44,13 +63,12 @@ function routineMessage(job: RepositoryJob) {
 
 // Every repository Turn gets the same instructions: whether it only reads or
 // also changes, commits and pushes is up to the request.
-function workPrompt(job: RepositoryJob, githubTool: string) {
+function workPrompt(job: RepositoryJob) {
   if (job.checkout) {
     return (
       job.prompt +
       routineMessage(job) +
-      `\n\nUse ${githubTool} to look up issues or pull requests in the target repository when needed. ` +
-      "When you change files, use the repository instructions and CI configuration to choose and run the applicable formatting, linting, and other verification commands in the workspace. " +
+      "\n\nWhen you change files, use the repository instructions and CI configuration to choose and run the applicable formatting, linting, and other verification commands in the workspace. " +
       "For pnpm repositories, run /opt/tailos-checks/node_modules/.bin/pnpm --version from outside the checkout to check the Runner's bundled version. " +
       "If that version satisfies the repository's requirements, use the bundled executable directly for dependency installation and verification. For those commands, keep its directory first on PATH and set pnpm_config_pm_on_fail=ignore so pnpm and nested scripts can use the same bundled version without resolving it again. " +
       "If dependency installation is blocked, still run the applicable checks that can use tools already on PATH. " +

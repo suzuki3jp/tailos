@@ -6,6 +6,9 @@ import Page from "./page";
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
 }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => {} }),
+}));
 vi.mock("next/link", () => ({
   default: (props: ComponentProps<"a">) =>
     createElement("a", { ...props, "data-next-link": true }),
@@ -61,6 +64,7 @@ test("renders prefetched session and execution history without waiting for the l
       });
     if (path === "/v1/sessions/session")
       return Response.json({
+        projectName: "Deleted project",
         session: {
           projectId: "project",
           id: "session",
@@ -112,6 +116,8 @@ test("renders prefetched session and execution history without waiting for the l
   expect(sidebar).toBeGreaterThan(skipLink?.index ?? Infinity);
   expect(html).toContain('id="page-content" tabindex="-1"');
   expect(html).toContain("Sample project");
+  // The header's name comes with the Session, not from the sidebar's Projects.
+  expect(html).toContain("Deleted project");
   // The sidebar marks the open Session; no right panel lists them.
   expect(html).toMatch(
     /<a[^>]*href="\/sessions\/session"[^>]*aria-current="page"[^>]*>/,
@@ -141,6 +147,7 @@ test("keeps the conversation visible for a session without a project", async () 
     const path = new URL(String(input)).pathname;
     if (path === "/v1/sessions/legacy")
       return Response.json({
+        projectName: null,
         session: { id: "legacy", projectId: null },
         messages: [
           { id: "prompt", authorKind: "user", body: "Earlier conversation" },
@@ -161,3 +168,33 @@ test("keeps the conversation visible for a session without a project", async () 
   const html = renderToStaticMarkup(<Providers>{page}</Providers>);
   expect(html).toContain("Earlier conversation");
 });
+
+test.each([
+  { name: "401", respond: () => failed(401), text: "GitHub でログイン" },
+  { name: "404", respond: () => failed(404), text: "見つかりません" },
+  { name: "503", respond: () => failed(503), text: "再試行" },
+  {
+    name: "a network error",
+    respond: () => {
+      throw new TypeError("network");
+    },
+    text: "再試行",
+  },
+])("explains $name inside the page", async ({ respond, text }) => {
+  vi.stubGlobal("fetch", async (input: string) =>
+    new URL(String(input)).pathname === "/v1/sessions/session"
+      ? respond()
+      : failed(503),
+  );
+  const page = await Page({
+    params: Promise.resolve({ sessionId: "session" }),
+  });
+  const { Providers } = await import("@/app/providers");
+  const html = renderToStaticMarkup(<Providers>{page}</Providers>);
+  expect(html).toContain('aria-label="Project sidebar"');
+  expect(html).toContain(text);
+});
+
+function failed(status: number) {
+  return Response.json({ error: "failed" }, { status });
+}

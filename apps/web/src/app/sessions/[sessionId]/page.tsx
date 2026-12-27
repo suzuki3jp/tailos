@@ -1,7 +1,11 @@
 import { headers } from "next/headers";
 import { LegacyContent } from "@/app/legacy-layout";
-import { SessionDetail, ProjectSessionPage } from "@/_pages/session-detail";
-import { prefetchProjectSession } from "@/_pages/session-detail/index.server";
+import {
+  ProjectSessionPage,
+  SessionDetail,
+  SessionUnavailablePage,
+} from "@/_pages/session-detail";
+import { prefetchSession } from "@/_pages/session-detail/index.server";
 import { QueryHydration } from "@/app/providers";
 
 export default async function Page({
@@ -11,16 +15,20 @@ export default async function Page({
 }) {
   const { sessionId } = await params;
   const cookie = (await headers()).get("Cookie") ?? "";
-  const { state, projectId } = await prefetchProjectSession(cookie, sessionId);
-  return (
-    <QueryHydration state={state}>
-      {projectId ? (
-        <ProjectSessionPage projectId={projectId} sessionId={sessionId} />
-      ) : (
+  const { state, session } = await prefetchSession(cookie, sessionId);
+  function renderSession() {
+    if (!session.found)
+      return <SessionUnavailablePage status={session.status} />;
+    // Sessions from before Projects keep their own view.
+    if (session.projectId === null)
+      return (
         <LegacyContent>
           <SessionDetail id={sessionId} />
         </LegacyContent>
-      )}
-    </QueryHydration>
-  );
+      );
+    return (
+      <ProjectSessionPage projectId={session.projectId} sessionId={sessionId} />
+    );
+  }
+  return <QueryHydration state={state}>{renderSession()}</QueryHydration>;
 }

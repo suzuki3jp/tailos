@@ -198,6 +198,34 @@ test("scopes project session pages by owner and project, including histories of 
   });
   expect(JSON.stringify(payload)).not.toContain('"jobContext"');
 
+  // The account route finds a Session by ID alone and names its Project.
+  const own = (id: string, cookie = operator.cookie) =>
+    app.request(
+      `${env.TAILOS_PUBLIC_ORIGIN}/v1/sessions/${id}`,
+      { headers: { Cookie: cookie } },
+      env,
+    );
+  expect((await own("first", "")).status).toBe(401);
+  expect((await own("foreign")).status).toBe(404);
+  expect(await (await own("first")).json()).toMatchObject({
+    session: { id: "first", projectId },
+    projectName: null,
+    messages: [{ body: "Prompt" }],
+  });
+  await db
+    .prepare(
+      "INSERT INTO projects (id, owner_id, name, repository_id, config, created_at, updated_at, updated_by) VALUES (?, ?, 'Named', 1, '{}', 1, 1, 'test')",
+    )
+    .bind(projectId, operator.id)
+    .run();
+  expect(await (await own("first")).json()).toMatchObject({
+    projectName: "Named",
+  });
+  expect(await (await own("standalone")).json()).toMatchObject({
+    session: { projectId: null },
+    projectName: null,
+  });
+
   const contentHash = "a".repeat(64);
   await db
     .prepare("UPDATE runs SET execution_context = ? WHERE id = 'run'")

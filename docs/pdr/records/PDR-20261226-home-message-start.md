@@ -53,7 +53,7 @@ Issue を持たない Run について、PR の題名・説明・関連 Issue �
 
 ## 理由
 
-Session ID から所属 Project を特定できるため、詳細 URL を Session ID だけで統一する。既存のリンクも引き続き使えるように、旧 URL `/{projectId}/sessions/{sessionId}` は新 URL にリダイレクトする。
+Session 画面の URL を Session ID だけに統一したため、それに合わせる（[Session の URL の判断](PDR-20261227-session-url.md)）。
 
 これまで Session と Run は GitHub の Webhook からしか作れず、ホームの入力欄は送信しても何も作らないプレビューだった。Project とモデルを選べる入力欄から直接依頼できれば、Issue を用意せずに作業を始められる。
 

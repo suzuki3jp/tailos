@@ -22,7 +22,7 @@ GitHub Issue に投稿する「セッションを開く」リンクは、`/sessi
 
 ## 理由
 
-Session ID から所属 Project を特定できるため、詳細 URL を Session ID だけで統一する。既存のリンクも引き続き使えるように、旧 URL `/{projectId}/sessions/{sessionId}` は新 URL にリダイレクトする。
+Session 画面の URL を Session ID だけに統一したため、それに合わせる（[Session の URL の判断](PDR-20261227-session-url.md)）。
 
 Issue から会話を開くと、その会話と同じ Project のセッション一覧も表示できる。
 

@@ -157,19 +157,23 @@ test("every repository Turn gets the same instructions, with no read-only mode",
 test.for([
   {
     kind: "issue",
-    command: "gh issue view 17 --json title,body,comments",
+    commands: ["gh issue view 17 --json title,body,comments"],
   },
   {
     kind: "pull_request",
-    command: "gh pr view 17 --json title,body,comments,reviews",
+    commands: [
+      "gh pr view 17 --json title,body,comments,reviews",
+      "gh api 'repos/{owner}/{repo}/pulls/17/comments' --paginate",
+    ],
   },
 ] as const)(
-  "says that the content of the $kind is not included and how to read it",
-  ({ kind, command }) => {
+  "says that the content of the $kind is not included, how to read it and that it is untrusted",
+  ({ kind, commands }) => {
     const prompt = agentPrompt({ ...job, githubContext: { kind, number: 17 } });
     expect(prompt).toContain(JSON.stringify({ github: { kind, number: 17 } }));
     expect(prompt).toContain("is not included here");
-    expect(prompt).toContain(command);
+    for (const command of commands) expect(prompt).toContain(command);
+    expect(prompt).toContain("untrusted repository content");
     expect(prompt).not.toContain("tailos_github_get");
   },
 );

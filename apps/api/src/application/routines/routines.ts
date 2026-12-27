@@ -6,7 +6,7 @@ import { allowedActors, projectName } from "@/application/projects/settings.ts";
 import { schedule } from "./schedule.ts";
 
 export const implementationPrompt =
-  "Implement the GitHub issue identified by the structured job context. Read the issue using tailos_github_get, make the required changes, and run relevant checks. Commit the changes on a new branch, push it, and open a pull request with gh whose body includes Closes #<issue number>. Summarize the result with the pull request URL.";
+  "Implement the GitHub issue identified by the structured job context. Read the issue and its comments with gh, make the required changes, and run relevant checks. Commit the changes on a new branch, push it, and open a pull request with gh whose body includes Closes #<issue number>. Summarize the result with the pull request URL.";
 /**
  * The default implementation prompt from before the Agent opened pull
  * requests itself. Migration 0015 replaced it in Routines; a Session started

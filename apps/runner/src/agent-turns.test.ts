@@ -129,25 +129,22 @@ test("shortening retains the first valid title and keeps the existing validation
 });
 
 test("a Routine's message follows its prompt", () => {
-  const prompt = agentPrompt(
-    { ...job, message: "Use option B" },
-    "tailos_github_get",
-  );
+  const prompt = agentPrompt({ ...job, message: "Use option B" });
   expect(prompt.indexOf("Work")).toBeLessThan(prompt.indexOf("Use option B"));
-  expect(agentPrompt(job, "tailos_github_get")).not.toContain(
-    "The message to answer",
-  );
+  expect(agentPrompt(job)).not.toContain("The message to answer");
 });
 
 test("every repository Turn gets the same instructions, with no read-only mode", () => {
-  const planning = agentPrompt(
-    { ...job, prompt: "Plan the issue.", message: "How?" },
-    "tailos_github_get",
-  );
-  const implementing = agentPrompt(
-    { ...job, prompt: "Implement the issue.", message: "How?" },
-    "tailos_github_get",
-  );
+  const planning = agentPrompt({
+    ...job,
+    prompt: "Plan the issue.",
+    message: "How?",
+  });
+  const implementing = agentPrompt({
+    ...job,
+    prompt: "Implement the issue.",
+    message: "How?",
+  });
   expect(planning.replace("Plan the issue.", "")).toBe(
     implementing.replace("Implement the issue.", ""),
   );
@@ -155,4 +152,32 @@ test("every repository Turn gets the same instructions, with no read-only mode",
   // Checks follow changes, so a Turn that only reads need not run them.
   expect(planning).toContain("When you change files,");
   expect(planning).toContain("git and gh are signed in");
+});
+
+test.for([
+  {
+    kind: "issue",
+    commands: ["gh issue view 17 --json title,body,comments"],
+  },
+  {
+    kind: "pull_request",
+    commands: [
+      "gh pr view 17 --json title,body,comments,reviews",
+      "gh api 'repos/{owner}/{repo}/pulls/17/comments' --paginate",
+    ],
+  },
+] as const)(
+  "says that the content of the $kind is not included, how to read it and that it is untrusted",
+  ({ kind, commands }) => {
+    const prompt = agentPrompt({ ...job, githubContext: { kind, number: 17 } });
+    expect(prompt).toContain(JSON.stringify({ github: { kind, number: 17 } }));
+    expect(prompt).toContain("is not included here");
+    for (const command of commands) expect(prompt).toContain(command);
+    expect(prompt).toContain("untrusted repository content");
+    expect(prompt).not.toContain("tailos_github_get");
+  },
+);
+
+test("a Turn that no issue or pull request started gets no GitHub context", () => {
+  expect(agentPrompt(job)).not.toContain("Job context");
 });

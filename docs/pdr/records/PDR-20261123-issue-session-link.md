@@ -2,7 +2,7 @@
 schema: 1
 id: PDR-20261123-issue-session-link
 key: notifications.issue-session-link
-status: accepted
+status: superseded
 date: "2026-11-23"
 decided_by: task-requester
 areas: [notifications, sessions]

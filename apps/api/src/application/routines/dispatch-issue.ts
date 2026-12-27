@@ -1,8 +1,4 @@
-import {
-  githubIssueDigest,
-  type ExecutionContext,
-  type RunTrigger,
-} from "@tailos/core/runner";
+import type { ExecutionContext, RunTrigger } from "@tailos/core/runner";
 import type { ProjectRecord } from "@/application/projects/store.ts";
 import {
   ProjectChanged,
@@ -51,7 +47,7 @@ const unmatchedReason = {
 
 function githubTrigger(
   event: IssueEvent,
-  issue: { issueNumber: number; issueContentHash?: string },
+  issue: { issueNumber: number },
 ): RunTrigger {
   if (event.kind === "pull-request")
     return {
@@ -158,12 +154,7 @@ export async function dispatchIssueEvent(
         installationId: project.installationId,
         defaultBranch: data.repository.default_branch,
       };
-      const issue = {
-        issueNumber: data.issue.number,
-        ...(event.kind !== "pull-request" && {
-          issueContentHash: await githubIssueDigest(event.data.issue),
-        }),
-      };
+      const issue = { issueNumber: data.issue.number };
       const routines = await deps.routines(project.id);
       // Admission finds the existing Routine Session atomically and queues
       // the delivery, or starts a Session when none exists.

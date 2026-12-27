@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { expect, test, vi, type TestContext } from "vitest";
-import { githubIssueDigest, type RunnerJob } from "@tailos/core/runner";
+import type { RunnerJob } from "@tailos/core/runner";
 import { ValiError } from "valibot";
 import { createCodexAgent } from "@/codex-agent.ts";
 import { RunnerDiagnostics } from "@/diagnostics.ts";
@@ -14,14 +14,7 @@ const script = `
   const { createInterface } = require("node:readline");
   const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n");
   const [workspace, mode] = process.argv.slice(1);
-  let githubResponses = 0;
   const refresh = () => send({ id: "refresh", method: "account/chatgptAuthTokens/refresh", params: {} });
-  const lookup = (id, args, threadId = "test-thread") => send({
-    id, method: "item/tool/call", params: {
-      threadId, turnId: "test-turn", callId: id, namespace: null,
-      tool: "tailos_github_get", arguments: args,
-    },
-  });
   createInterface({ input: process.stdin }).on("line", (line) => {
     const request = JSON.parse(line);
     const reply = (result) => send({ id: request.id, result });
@@ -39,9 +32,7 @@ const script = `
     if (request.method === "thread/start") {
       if (request.params.ephemeral !== true) throw new Error("Expected an ephemeral thread");
       if (request.params.sandbox !== "danger-full-access") throw new Error("Threads run without Codex's sandbox");
-      const tools = request.params.dynamicTools;
-      if (mode === "repository" ? tools?.[0]?.name !== "tailos_github_get" : tools !== undefined)
-        throw new Error("Unexpected GitHub tool registration");
+      if (request.params.dynamicTools !== undefined) throw new Error("Unexpected tool registration");
       reply({ thread: { id: "test-thread" } });
     }
     if (request.method === "turn/start") {
@@ -64,25 +55,14 @@ const script = `
         throw new Error("Unexpected turn input");
       }
       reply({});
-      lookup("blocked", { kind: "issue", number: 17 }, mode === "repository" ? "other-thread" : "test-thread");
-      if (mode === "repository") {
-        lookup("invalid", { kind: "issue", number: 17, repository: "other/repo" });
-        lookup("issue", { kind: "issue", number: 17 });
-        lookup("pull_request", { kind: "pull_request", number: 34 });
-      }
+      send({ id: "blocked", method: "item/tool/call", params: {
+        threadId: "test-thread", turnId: "test-turn", callId: "blocked", namespace: null,
+        tool: "unknown_tool", arguments: {},
+      } });
     }
     if (request.id === "blocked") {
-      if (request.error?.message !== "Request unavailable") throw new Error("Expected lookup rejection");
-      if (mode === "plain") refresh();
-    }
-    if (request.id === "invalid") {
-      if (request.result?.success !== false) throw new Error("Expected invalid arguments to fail");
-    }
-    if (request.id === "issue" || request.id === "pull_request") {
-      const text = request.result?.contentItems[0]?.text;
-      if (request.result?.success !== true || JSON.parse(text).title !== request.id)
-        throw new Error("Unexpected GitHub tool response");
-      if (++githubResponses === 2) refresh();
+      if (request.error?.message !== "Request unavailable") throw new Error("Expected tool rejection");
+      refresh();
     }
     if (request.id === "refresh") {
       if (
@@ -138,7 +118,7 @@ function launchStub(mode: "plain" | "repository") {
 }
 
 test.for(["plain", "repository"] as const)(
-  "always allows network, scopes GitHub reads and answers refreshes with the placeholder (%s)",
+  "always allows network, offers no tools of its own and answers refreshes with the placeholder (%s)",
   async (mode) => {
     const job = testJob();
     if (mode === "repository") {
@@ -152,29 +132,7 @@ test.for(["plain", "repository"] as const)(
         },
       };
     }
-    const agent = createCodexAgent(launchStub(mode), async (url, init) => {
-      const headers = new Headers(init?.headers);
-      // Tokens are refreshed outside the container: only GitHub reads come
-      // through the Runner.
-      expect(job.checkout).toBeDefined();
-      expect(init?.method).toBe("GET");
-      expect(init?.redirect).toBe("error");
-      // The Run's token is added outside the container.
-      expect(headers.get("Authorization")).toBeNull();
-      const issue =
-        String(url) === "https://api.github.com/repos/owner/repo/issues/17";
-      if (!issue)
-        expect(String(url)).toBe(
-          "https://api.github.com/repos/owner/repo/pulls/34",
-        );
-      return Response.json({
-        number: issue ? 17 : 34,
-        title: issue ? "issue" : "pull_request",
-        state: "open",
-        body: null,
-        html_url: "https://github.com/owner/repo",
-      });
-    });
+    const agent = createCodexAgent(launchStub(mode));
 
     expect(
       await agent.run(
@@ -204,13 +162,7 @@ test("records effective input and command results without refreshed credentials"
     sent.push(String(init?.body));
     return new Response(null, { status: 204 });
   });
-  const agent = createCodexAgent(launchStub("plain"), async () =>
-    Response.json({
-      ...job.access,
-      accessToken: "new-access",
-      accessVersion: randomUUID(),
-    }),
-  );
+  const agent = createCodexAgent(launchStub("plain"));
   await agent.run(job, AbortSignal.timeout(10_000), undefined, diagnostics);
   await diagnostics.finish();
   expect(sent.join("")).not.toContain("new-access");
@@ -389,7 +341,7 @@ test("a comment Routine's turn writes like any other Turn and may answer with qu
       const reply = result => send({ id: r.id, result });
       if (r.method === "initialize" || r.method === "account/login/start") reply({});
       if (r.method === "thread/start") {
-        if (r.params.sandbox !== "danger-full-access" || r.params.dynamicTools[0].name !== "tailos_github_get" || r.params.approvalPolicy !== "never") process.exit(1);
+        if (r.params.sandbox !== "danger-full-access" || r.params.approvalPolicy !== "never") process.exit(1);
         reply({ thread: { id: "plan" } });
       }
       if (r.method === "turn/start") {
@@ -409,173 +361,6 @@ test("a comment Routine's turn writes like any other Turn and may answer with qu
   await expect(agent.run(job, AbortSignal.timeout(5000))).resolves.toEqual({
     reply: "Which API?",
   });
-});
-
-test("retrieves the structured issue through the agent tool and rejects missing or partial reads", async () => {
-  for (const outcome of [
-    "complete",
-    "skipped",
-    "failed",
-    "partial",
-    "edited",
-    "title-edited",
-    "diagnostics-failed",
-  ] as const) {
-    const job = replyJob("repository");
-    job.githubContext = {
-      kind: "issue",
-      number: 17,
-      contentHash: await githubIssueDigest({
-        title: "Fetched private title",
-        body: "Fetched private body" + "長".repeat(32_000),
-      }),
-    };
-    job.prompt = "Work on the assigned issue";
-    const changed = ["edited", "title-edited", "diagnostics-failed"].includes(
-      outcome,
-    );
-    job.diagnostics = {
-      traceId: `run/${job.runId}`,
-      parentSpanId: `run/${job.runId}`,
-      producerId: randomUUID(),
-      url: "https://tailos.example/diagnostics",
-      bearer: "b".repeat(64),
-      expiresAt: Date.now() + 60_000,
-    };
-    const sent: string[] = [];
-    const diagnostics = new RunnerDiagnostics(job, async (_url, init) => {
-      sent.push(String(init?.body));
-      return new Response(null, { status: 204 });
-    });
-    const end = diagnostics.end.bind(diagnostics);
-    const recordedReasons: string[] = [];
-    diagnostics.end = (span, attributes, body) => {
-      if (attributes?.reason) recordedReasons.push(attributes.reason);
-      if (
-        outcome === "diagnostics-failed" &&
-        attributes?.reason === "issue_changed"
-      ) {
-        throw new Error("diagnostic recording failed");
-      }
-      end(span, attributes, body);
-    };
-    let fetches = 0;
-    const agent = createCodexAgent(
-      (directory) =>
-        spawn(
-          process.execPath,
-          [
-            "-e",
-            `
-const assert = require("node:assert/strict");
-const send = msg => process.stdout.write(JSON.stringify(msg) + "\\n");
-const complete = () => {
-  const result = { reply: "Implemented fetched requirements", sessionTitle: null };
-  send({ method: "item/completed", params: { threadId: "source", item: { type: "agentMessage", text: JSON.stringify(result) } } });
-  send({ method: "turn/completed", params: { threadId: "source", turn: { status: "completed" } } });
-};
-const lookup = offset => send({ id: "issue-" + offset, method: "item/tool/call", params: {
-  threadId: "source", namespace: null, tool: "tailos_github_get", arguments: { kind: "issue", number: 17, bodyOffset: offset }
-} });
-require("node:readline").createInterface({ input: process.stdin }).on("line", line => {
-  const r = JSON.parse(line);
-  const respond = result => send({ id: r.id, result });
-  if (r.method === "initialize" || r.method === "account/login/start") respond({});
-  if (r.method === "thread/start") {
-    assert.equal(r.params.dynamicTools[0].name, "tailos_github_get");
-    respond({ thread: { id: "source" } });
-  }
-  if (r.method === "turn/start") {
-    const text = r.params.input[0].text;
-    assert.ok(text.includes(JSON.stringify(${JSON.stringify({ github: job.githubContext })})));
-    assert.ok(!text.includes("Fetched private title") && !text.includes("Fetched private body"));
-    respond({});
-    if (${outcome === "skipped"}) complete();
-    else lookup(0);
-  }
-  if (String(r.id).startsWith("issue-")) {
-    assert.equal(Object.hasOwn(r.result, "diagnosticReason"), false);
-    assert.ok(!JSON.stringify(r.result).includes("Unapproved"));
-    if (r.result.success) {
-      const page = JSON.parse(r.result.contentItems[0].text);
-      assert.equal(page.title, "Fetched private title");
-      if (page.nextBodyOffset !== null && ${outcome !== "partial"}) {
-        lookup(page.nextBodyOffset);
-        return;
-      }
-    }
-    complete();
-  }
-});`,
-          ],
-          {
-            cwd: directory,
-            detached: true,
-            stdio: ["pipe", "pipe", "ignore"],
-          },
-        ),
-      async (url, init) => {
-        fetches++;
-        expect(String(url)).toBe(
-          "https://api.github.com/repos/owner/repo/issues/17",
-        );
-        expect(new Headers(init?.headers).get("Authorization")).toBeNull();
-        if (outcome === "failed") return new Response(null, { status: 404 });
-        return Response.json({
-          number: 17,
-          title:
-            outcome === "title-edited"
-              ? "Unapproved title"
-              : "Fetched private title",
-          body:
-            changed && outcome !== "title-edited"
-              ? "Unapproved edit"
-              : "Fetched private body" + "長".repeat(32_000),
-          state: "open",
-          html_url: "https://github.com/owner/repo/issues/17",
-        });
-      },
-    );
-    const result = agent.run(
-      job,
-      AbortSignal.timeout(5000),
-      process.cwd(),
-      diagnostics,
-    );
-    if (outcome === "complete") {
-      await expect(result).resolves.toMatchObject({
-        reply: expect.stringContaining("fetched requirements"),
-      });
-    } else {
-      await expect(result).rejects.toThrow(
-        "The assigned GitHub issue was not read completely",
-      );
-    }
-    expect(fetches).toBe(outcome === "skipped" ? 0 : 1);
-    await diagnostics.finish();
-    expect(recordedReasons).toEqual(changed ? ["issue_changed"] : []);
-    const records = sent.flatMap(
-      (packet) => parseDiagnosticBatch(JSON.parse(packet)).records,
-    );
-    const mismatch = records.filter(
-      (record) => record.attributes.reason === "issue_changed",
-    );
-    expect(mismatch).toHaveLength(
-      changed && outcome !== "diagnostics-failed" ? 1 : 0,
-    );
-    if (mismatch.length) {
-      expect(mismatch[0]).toMatchObject({
-        name: "span.finished",
-        attributes: { operation: "tool", outcome: "failed" },
-      });
-      expect(mismatch[0]!.parentSpanId).toBeDefined();
-    }
-    if (changed) {
-      expect(sent.join("")).not.toContain("Unapproved");
-      expect(sent.join("")).not.toContain("Fetched private body");
-      expect(sent.join("")).not.toContain("checkout-token");
-    }
-  }
 });
 
 async function replyFixture(
@@ -837,9 +622,7 @@ test("an aborted revision stops the agent and cleans up its workspace", async (t
 test("explicit model and effort reach Codex and unsupported selections fail before starting a turn", async () => {
   for (const model of ["gpt-5.5", "unsupported-model"]) {
     const job = { ...testJob(), model, effort: "high" };
-    const agent = createCodexAgent(launchStub("plain"), async () =>
-      Response.json({ ...job.access, accessToken: "new-access" }),
-    );
+    const agent = createCodexAgent(launchStub("plain"));
     const controller = new AbortController();
     if (model === "gpt-5.5")
       expect(
@@ -1153,7 +936,10 @@ test.for([
   },
 );
 
-test("answers a retired tool", async () => {
+test.for([
+  { tool: "tailos_publish", instead: "git and gh" },
+  { tool: "tailos_github_get", instead: "gh issue view" },
+])("answers the retired $tool", async ({ tool, instead }) => {
   const job = replyJob("repository");
   const agent = createCodexAgent((directory) =>
     spawn(
@@ -1168,16 +954,16 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", li
   const respond = result => send({ id: r.id, result });
   if (r.method === "initialize" || r.method === "account/login/start") respond({});
   if (r.method === "thread/start") {
-    assert.deepEqual(r.params.dynamicTools.map(tool => tool.name), ["tailos_github_get"]);
+    assert.equal(r.params.dynamicTools, undefined);
     respond({ thread: { id: "work" } });
   }
   if (r.method === "turn/start") {
     assert.ok(r.params.input[0].text.includes("git and gh are signed in"));
-    assert.ok(!r.params.input[0].text.includes("tailos_publish"));
+    assert.ok(!r.params.input[0].text.includes(${JSON.stringify(tool)}));
     respond({});
-    // A conversation from before may still call the publication tool.
+    // A conversation from before may still call the tool.
     send({ id: "retired", method: "item/tool/call", params: {
-      threadId: "work", namespace: null, tool: "tailos_publish", arguments: { headline: "fix: x" }
+      threadId: "work", namespace: null, tool: ${JSON.stringify(tool)}, arguments: {}
     } });
   }
   if (r.id === "retired") {
@@ -1192,5 +978,5 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", li
   const result = await agent.run(job, AbortSignal.timeout(5000), process.cwd());
   const retired = JSON.parse(result.reply);
   expect(retired).toMatchObject({ success: false });
-  expect(retired.contentItems[0].text).toContain("git and gh");
+  expect(retired.contentItems[0].text).toContain(instead);
 });

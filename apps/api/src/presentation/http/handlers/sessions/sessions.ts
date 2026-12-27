@@ -69,7 +69,9 @@ const notConnected = {
   claude: "claude_not_connected",
 } as const;
 
-export function createSessionRoutes<Detail>(
+export function createSessionRoutes<
+  Detail extends { session: { projectId: string | null } },
+>(
   store: (env: Bindings) => SessionStore<Detail> &
     SessionListStore & {
       markSeen(id: string, ownerId: string, updatedAt: number): Promise<void>;
@@ -140,13 +142,16 @@ export function createSessionRoutes<Detail>(
       },
     )
     .get("/:id", async (c) => {
-      const detail = await store(c.env).read(
-        c.req.param("id"),
-        c.var.operatorUserId,
-      );
-      return detail
-        ? c.json(detail)
-        : c.json({ error: "not_found" as const }, 404);
+      const owner = c.var.operatorUserId;
+      const sessions = store(c.env);
+      const detail = await sessions.read(c.req.param("id"), owner);
+      if (!detail) return c.json({ error: "not_found" as const }, 404);
+      const { projectId } = detail.session;
+      const projectName =
+        projectId === null
+          ? null
+          : await sessions.projectName(projectId, owner);
+      return c.json({ ...detail, projectName });
     });
 
   const projectSessionRoutes = new Hono<OperatorEnv>()

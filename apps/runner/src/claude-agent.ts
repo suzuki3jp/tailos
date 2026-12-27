@@ -8,11 +8,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type {
-  EffortLevel,
-  McpServerConfig,
-  Options,
-} from "@anthropic-ai/claude-agent-sdk";
+import type { EffortLevel, Options } from "@anthropic-ai/claude-agent-sdk";
 import type { Diagnostics } from "@tailos/core/diagnostics";
 import { supportsSelection } from "@tailos/core/models";
 import * as v from "valibot";
@@ -23,11 +19,6 @@ import {
   runAgentTurns,
   type RepositoryJob,
 } from "@/agent-turns.ts";
-import {
-  createGitHubReader,
-  githubTool,
-  readGitHubTool,
-} from "@/github-tool.ts";
 import { claudeTranscriptPath } from "@/continuity.ts";
 import {
   continuityNotice,
@@ -47,9 +38,6 @@ import { imageMcpServer, imageServerName } from "@/image-mcp.ts";
 import { inspectionMcpServer, inspectionServerName } from "@/inspection-mcp.ts";
 
 type ClaudeJob = Extract<RepositoryJob, { engine: "claude" }>;
-type GitHubRead = (input: unknown) => ReturnType<typeof readGitHubTool>;
-/** The Tailos tools Claude Code gets, each run in the Runner process. */
-type TailosTools = { read?: GitHubRead };
 
 // The part of the Agent SDK the adapter depends on. Tests replace it with a
 // fixed message sequence, as the Codex adapter's tests replace its process.
@@ -58,13 +46,8 @@ export type ClaudeRuntime = {
     prompt: string;
     options: Options;
   }): AsyncIterable<unknown> & { close?(): void };
-  tailosServer(tools: TailosTools): McpServerConfig;
 };
 
-const tailosServerName = "tailos";
-const githubToolLocalName = "github_get";
-// The names Claude Code gives the tools of an SDK MCP server.
-const githubToolName = `mcp__${tailosServerName}__${githubToolLocalName}`;
 const browserToolNames = `mcp__${browserServerName}__*`;
 const imageToolNames = `mcp__${imageServerName}__*`;
 const inspectionToolNames = `mcp__${inspectionServerName}__*`;
@@ -72,49 +55,9 @@ const inspectionToolNames = `mcp__${inspectionServerName}__*`;
 // The SDK ships Claude Code as a platform-specific binary, so the image
 // installs it next to the bundle and the bundle loads it only for Claude jobs.
 export const loadClaudeRuntime = async (): Promise<ClaudeRuntime> => {
-  const [sdk, { z }] = await Promise.all([
-    import("@anthropic-ai/claude-agent-sdk"),
-    import("zod"),
-  ]);
-  return {
-    query: sdk.query,
-    tailosServer: ({ read }) =>
-      sdk.createSdkMcpServer({
-        name: tailosServerName,
-        version: "0.1.0",
-        tools: read
-          ? [
-              sdk.tool(
-                githubToolLocalName,
-                githubTool.description,
-                {
-                  kind: z.enum(["issue", "pull_request"]),
-                  number: z.number().int().min(1),
-                  bodyOffset: z.number().int().min(0).optional(),
-                },
-                // The handler runs in the Runner process, whose GitHub
-                // requests get the Run's token outside the container.
-                async (input) => toolContent(await read(input)),
-              ),
-            ]
-          : [],
-      }),
-  };
+  const { query } = await import("@anthropic-ai/claude-agent-sdk");
+  return { query };
 };
-
-/** A Tailos tool's result, as an MCP tool result. */
-function toolContent(result: {
-  success: boolean;
-  contentItems: { text: string }[];
-}) {
-  return {
-    content: result.contentItems.map(({ text }) => ({
-      type: "text" as const,
-      text,
-    })),
-    isError: !result.success,
-  };
-}
 
 const messageSchema = v.object({
   type: v.string(),
@@ -208,8 +151,6 @@ function recordMessage(
       message.type === "assistant" &&
       block.type === "tool_use" &&
       block.id &&
-      // The handler of the Tailos tool records its own call.
-      block.name !== githubToolName &&
       toolSpans.size < 1000
     ) {
       const input = v.safeParse(toolInputSchema, block.input);
@@ -275,10 +216,7 @@ async function restoreTranscript(
   return resume.threadId;
 }
 
-export function createClaudeAgent(
-  load = loadClaudeRuntime,
-  http = fetch,
-): AgentAdapter {
+export function createClaudeAgent(load = loadClaudeRuntime): AgentAdapter {
   return {
     async run(job, signal, cwd, diagnostics, conversation) {
       if (job.engine !== "claude") throw new Error("Invalid Claude job");
@@ -308,7 +246,6 @@ export function createClaudeAgent(
           environment,
           job,
           signal,
-          http,
           diagnostics,
           {
             ...(resume && { resume }),
@@ -354,7 +291,6 @@ async function runTurns(
   environment: string,
   job: ClaudeJob,
   signal: AbortSignal,
-  http: typeof fetch,
   diagnostics?: Diagnostics,
   continuity?: TurnContinuity,
 ) {
@@ -363,16 +299,6 @@ async function runTurns(
   // Every repository Turn may change its work: what it does is up to its
   // prompt.
   const writable = !!job.checkout;
-  const githubReader = job.checkout
-    ? createGitHubReader(
-        job.checkout,
-        signal,
-        http,
-        job.githubContext?.number,
-        job.githubContext?.contentHash,
-        job.githubContext?.kind,
-      )
-    : undefined;
   const sensitive = new Set([job.access.token]);
   const agentSpan = diagnostics?.start(
     "agent",
@@ -382,17 +308,6 @@ async function runTurns(
     }),
   );
   const toolSpans = new Map<string, string>();
-  const tailosTools: TailosTools = githubReader
-    ? {
-        read: (input) =>
-          readGitHubTool(githubReader, input, {
-            name: githubToolName,
-            diagnostics,
-            parentSpan: agentSpan,
-          }),
-      }
-    : {};
-  const tailosToolNames = githubReader ? [githubToolName] : [];
   if (supportsSelection("claude", job.model, job.effort))
     throw new Error("Requested model or effort is unavailable");
   const selection: Partial<Options> = {
@@ -434,7 +349,7 @@ async function runTurns(
       signal,
       prompt:
         continuityNotice(continuity?.lostWork ?? false, lostConversation) +
-        agentPrompt(job, githubToolName),
+        agentPrompt(job),
       sensitive,
       async turn(prompt, revision, timeoutMs) {
         const first = revision === 0;
@@ -509,16 +424,12 @@ async function runTurns(
               tools,
               allowedTools: [
                 ...tools,
-                ...tailosToolNames,
                 browserToolNames,
                 inspectionToolNames,
                 ...(writable ? [imageToolNames] : []),
               ],
               skills: "all",
               mcpServers: {
-                ...(tailosToolNames.length && {
-                  [tailosServerName]: runtime.tailosServer(tailosTools),
-                }),
                 [browserServerName]: browserMcpServer(
                   join(environment, "browser"),
                 ),
@@ -565,12 +476,6 @@ async function runTurns(
   function answer(outcome: v.InferOutput<typeof messageSchema>) {
     if (outcome.subtype !== "success" || outcome.is_error)
       throw new Error("Claude Code turn failed");
-    if (githubReader && !githubReader.isSourceRead())
-      throw new Error(
-        job.githubContext?.kind === "pull_request"
-          ? "The assigned GitHub pull request was not read completely"
-          : "The assigned GitHub issue was not read completely",
-      );
     if (!outputSchema) {
       if (outcome.result === undefined)
         throw new Error("Claude Code returned no answer");

@@ -8,18 +8,15 @@ import { schedule } from "./schedule.ts";
 export const implementationPrompt =
   "Implement the GitHub issue identified by the structured job context. Read the issue and its comments with gh, make the required changes, and run relevant checks. Commit the changes on a new branch, push it, and open a pull request with gh whose body includes Closes #<issue number>. Summarize the result with the pull request URL.";
 /**
- * Earlier default implementation prompts: from before the Agent opened pull
- * requests itself, and from when it read the issue with a Tailos tool.
- * Migrations 0015 and 0018 replaced them in Routines; a Session started
- * before then still carries one into its next Turns.
+ * The default implementation prompt from before the Agent opened pull
+ * requests itself. Migration 0015 replaced it in Routines; a Session started
+ * before then still carries it into its next Turns.
  */
-export const legacyImplementationPrompts = [
-  "Implement the GitHub issue identified by the structured job context. Read the issue using tailos_github_get, make the required changes, run relevant checks, and summarize the result. Tailos handles publishing.",
-  "Implement the GitHub issue identified by the structured job context. Read the issue using tailos_github_get, make the required changes, and run relevant checks. Commit the changes on a new branch, push it, and open a pull request with gh whose body includes Closes #<issue number>. Summarize the result with the pull request URL.",
-] as const;
-/** A Turn's Routine instructions, with an old default prompt replaced. */
+export const legacyImplementationPrompt =
+  "Implement the GitHub issue identified by the structured job context. Read the issue using tailos_github_get, make the required changes, run relevant checks, and summarize the result. Tailos handles publishing.";
+/** A Turn's Routine instructions, with the old default prompt replaced. */
 export const currentInstructions = (instructions: string | undefined) =>
-  legacyImplementationPrompts.some((prompt) => prompt === instructions)
+  instructions === legacyImplementationPrompt
     ? implementationPrompt
     : instructions;
 export const label = v.pipe(v.string(), v.minLength(1), v.maxLength(50));

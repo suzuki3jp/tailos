@@ -9,7 +9,7 @@ import { hashRunLease, newRunLease } from "@/infrastructure/auth/run-lease.ts";
 import { GitHubApp } from "@/infrastructure/github/app.ts";
 import {
   implementationPrompt,
-  legacyImplementationPrompts,
+  legacyImplementationPrompt,
 } from "@/application/routines/routines.ts";
 import {
   maxPushedBranches,
@@ -336,7 +336,7 @@ test("a Claude Turn gets a placeholder token, and only its egress gets the real 
       model: "claude-opus-5-5",
       effort: "max",
       // A Session started before the Agent opened pull requests itself.
-      instructions: legacyImplementationPrompts[0],
+      instructions: legacyImplementationPrompt,
     },
   });
 

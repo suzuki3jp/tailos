@@ -57,11 +57,11 @@ test("groups same-titled Sessions under their own Project", () => {
     const [alpha, beta, ...others] = sections(client, "s2");
     expect(others).toEqual([]);
     expect(alpha).toMatch(/<h2[^>]*>Alpha<\/h2>/);
-    expect(alpha).toContain('href="/p1/sessions/s1"');
+    expect(alpha).toContain('href="/sessions/s1"');
     expect(alpha).not.toContain("s2");
     expect(alpha).not.toContain("aria-current");
     expect(beta).toMatch(/<h2[^>]*>Beta<\/h2>/);
-    expect(beta).toMatch(/href="\/p2\/sessions\/s2"[^>]*aria-current="page"/);
+    expect(beta).toMatch(/href="\/sessions\/s2"[^>]*aria-current="page"/);
     expect(beta).not.toContain("s1");
   } finally {
     client.clear();

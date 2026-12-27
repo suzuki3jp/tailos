@@ -10,10 +10,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import {
-  createSdkMcpServer,
-  type Options,
-} from "@anthropic-ai/claude-agent-sdk";
+import { type Options } from "@anthropic-ai/claude-agent-sdk";
 import type { Diagnostics } from "@tailos/core/diagnostics";
 import { maxReplyLength, type RunnerJob } from "@tailos/core/runner";
 import { expect, test, vi, type TestContext } from "vitest";
@@ -25,8 +22,6 @@ import {
 
 type ClaudeJob = Extract<RunnerJob, { engine: "claude" }>;
 type Call = { prompt: string; options: Options };
-type TailosTools = Parameters<ClaudeRuntime["tailosServer"]>[0];
-type GitHubRead = NonNullable<TailosTools["read"]>;
 
 const token = "claude-oauth-token";
 const checkout = {
@@ -62,29 +57,22 @@ const success = (structured: unknown, sessionId = "session-1") => ({
 
 // Replays one fixed message sequence per turn and records what was asked.
 function runtime(
-  turns: Array<
-    unknown[] | ((call: Call, read?: GitHubRead) => Promise<unknown[]>)
-  >,
+  turns: Array<unknown[] | ((call: Call) => Promise<unknown[]>)>,
 ) {
   const calls: Call[] = [];
-  let read: GitHubRead | undefined;
   const fake: ClaudeRuntime = {
     query(call) {
       calls.push(call);
       const turn = turns[calls.length - 1];
       return (async function* () {
         if (!turn) throw new Error("Unexpected turn");
-        yield* typeof turn === "function" ? await turn(call, read) : turn;
+        yield* typeof turn === "function" ? await turn(call) : turn;
       })();
-    },
-    tailosServer(tools) {
-      read = tools.read;
-      return createSdkMcpServer({ name: "tailos" });
     },
   };
   return {
     calls,
-    agent: (http = fetch) => createClaudeAgent(async () => fake, http),
+    agent: () => createClaudeAgent(async () => fake),
   };
 }
 
@@ -144,7 +132,6 @@ test("runs an implementation turn inside the workspace with only the Run's crede
   expect(result).toEqual({ reply: "Done", sessionTitle: "Widget repair" });
   const { prompt, options } = calls[0]!;
   expect(prompt).toContain("Fix the bug");
-  expect(prompt).toContain("Use mcp__tailos__github_get to look up");
   expect(options).toMatchObject({
     cwd,
     settingSources: ["project"],
@@ -159,7 +146,6 @@ test("runs an implementation turn inside the workspace with only the Run's crede
       "Edit",
       "Write",
       "Bash",
-      "mcp__tailos__github_get",
       "mcp__playwright__*",
       "mcp__tailos_inspect__*",
     ],
@@ -235,101 +221,21 @@ test("gives a comment Routine's turn the same tools as any other", async (t) => 
   expect(options.sandbox).toBeUndefined();
 });
 
-test("serves the GitHub tool from the Runner and requires the assigned issue to be read", async (t) => {
+test("leaves reading the issue that started the Turn to the Agent", async (t) => {
   const cwd = await workspace(t);
-  const http = vi.fn<typeof fetch>(async () =>
-    Response.json({
-      number: 7,
-      title: "Broken widget",
-      body: "Details",
-      state: "open",
-      html_url: "https://github.com/acme/widgets/issues/7",
-    }),
-  );
-  const reply = [success({ reply: "Done", headline: null })];
-  const withIssue = job({
-    checkout,
-    githubContext: { kind: "issue", number: 7 },
-  });
+  const { calls, agent } = runtime([[success({ reply: "Done" })]]);
 
-  const unread = runtime([reply]);
   await expect(
-    unread.agent(http).run(withIssue, new AbortController().signal, cwd),
-  ).rejects.toThrow("not read completely");
-
-  const { diagnostics, spans } = recorder();
-  const read = runtime([
-    async (_call, tool) => {
-      const result = await tool!({ kind: "issue", number: 7 });
-      expect(result.success).toBe(true);
-      expect(result.contentItems[0]!.text).toContain("Broken widget");
-      return reply;
-    },
-  ]);
-  await read
-    .agent(http)
-    .run(withIssue, new AbortController().signal, cwd, diagnostics);
-
-  expect(read.calls[0]!.prompt).toContain(
-    "call mcp__tailos__github_get for this issue",
-  );
-  expect(read.calls[0]!.options.mcpServers).toHaveProperty("tailos");
-  const [url, init] = http.mock.calls[0]!;
-  expect(String(url)).toBe(
-    "https://api.github.com/repos/acme/widgets/issues/7",
-  );
-  // The Run's token is added outside the container.
-  expect(new Headers(init?.headers).get("Authorization")).toBeNull();
-  expect(spans.find((span) => span.operation === "tool")).toMatchObject({
-    body: JSON.stringify({
-      name: "mcp__tailos__github_get",
-      arguments: { kind: "issue", number: 7 },
-    }),
-    outcome: "succeeded",
-  });
-});
-
-test("records a changed issue in the GitHub tool span without returning its content", async (t) => {
-  const cwd = await workspace(t);
-  const { diagnostics, spans } = recorder();
-  const { agent } = runtime([
-    async (_call, tool) => {
-      const result = await tool!({ kind: "issue", number: 7 });
-      expect(result.success).toBe(false);
-      expect(result.contentItems[0]?.text).toContain(
-        "changed after authorization",
-      );
-      expect(result.contentItems[0]?.text).not.toContain("Private edited body");
-      return [success({ reply: "Done", headline: null })];
-    },
-  ]);
-  await expect(
-    agent(async () =>
-      Response.json({
-        number: 7,
-        title: "Broken widget",
-        body: "Private edited body",
-        state: "open",
-        html_url: "https://github.com/acme/widgets/issues/7",
-      }),
-    ).run(
-      job({
-        checkout,
-        githubContext: {
-          kind: "issue",
-          number: 7,
-          contentHash: "a".repeat(64),
-        },
-      }),
+    agent().run(
+      job({ checkout, githubContext: { kind: "issue", number: 7 } }),
       new AbortController().signal,
       cwd,
-      diagnostics,
     ),
-  ).rejects.toThrow("not read completely");
-  const span = spans.find(({ operation }) => operation === "tool");
-  expect(span).toMatchObject({ outcome: "failed", reason: "issue_changed" });
-  expect(span?.result).not.toContain("Private edited body");
-  expect(span?.result).not.toContain("diagnosticReason");
+  ).resolves.toEqual({ reply: "Done" });
+
+  const { prompt, options } = calls[0]!;
+  expect(prompt).toContain("gh issue view 7");
+  expect(options.mcpServers).not.toHaveProperty("tailos");
 });
 
 test("records commands, file changes, tools and replies without an exit code", async (t) => {
@@ -511,11 +417,8 @@ test("stops Claude Code and removes its directories when the Run is aborted", as
   await expect(stat(configDirectory!)).rejects.toThrow();
 });
 
-test("builds the Tailos tool server with the installed Agent SDK", async () => {
-  const read = vi.fn<GitHubRead>();
-  const server = (await loadClaudeRuntime()).tailosServer({ read });
-
-  expect(server).toMatchObject({ type: "sdk", name: "tailos" });
+test("loads the installed Agent SDK", async () => {
+  expect((await loadClaudeRuntime()).query).toBeTypeOf("function");
 });
 
 const sessionId = "0f8fad5b-d9cb-469f-a165-70867728950e";

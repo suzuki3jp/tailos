@@ -9,7 +9,6 @@ import {
 } from "@/application/routines/dispatch-issue.ts";
 import type { IssueMessage } from "@/application/triggers/admit-trigger.ts";
 import {
-  implementationPrompt,
   legacyImplementationPrompt,
   type RoutineSettings,
 } from "@/application/routines/routines.ts";
@@ -107,7 +106,7 @@ test("migration preserves label configuration as an enabled Routine and removes 
     enabled: true,
     triggers: [{ labels: ["build"], allowedActors: ["plan-user"] }],
     engine: "codex",
-    prompt: implementationPrompt,
+    prompt: publicationPrompt,
   });
   expect(
     JSON.parse(
@@ -138,11 +137,15 @@ test("migration preserves label configuration as an enabled Routine and removes 
     actor_id: owner,
   });
 });
+// What migration 0015 wrote. The default has changed since, but saved prompts
+// belong to the user and stay.
+const publicationPrompt =
+  "Implement the GitHub issue identified by the structured job context. Read the issue using tailos_github_get, make the required changes, and run relevant checks. Commit the changes on a new branch, push it, and open a pull request with gh whose body includes Closes #<issue number>. Summarize the result with the pull request URL.";
 test.for([
   {
     migration: "0015_",
     oldDefault: legacyImplementationPrompt,
-    newDefault: implementationPrompt,
+    newDefault: publicationPrompt,
     trigger: { version: 1, type: "github.issue-label", label: "build" },
     updatedBy: "migration:git-publication",
   },

@@ -14,7 +14,6 @@ const notificationLabels = {
 export type IssueNotification = {
   run_id: string;
   session_id: string | null;
-  project_id: string | null;
   target: string;
   /** Absent for contexts stored before triggers, which kept the issue in target. */
   trigger?: string | null;
@@ -37,15 +36,10 @@ export const notificationMarker = (n: Pick<IssueNotification, "run_id">) =>
 
 export function commentBody(
   origin: string,
-  n: Pick<
-    IssueNotification,
-    "run_id" | "session_id" | "project_id" | "desired_state"
-  >,
+  n: Pick<IssueNotification, "run_id" | "session_id" | "desired_state">,
 ) {
-  const projectPath =
-    n.project_id === null ? "" : `/${encodeURIComponent(n.project_id)}`;
   const link = n.session_id
-    ? `[セッションを開く ↗](${new URL(`${projectPath}/sessions/${encodeURIComponent(n.session_id)}`, origin)})\n\n`
+    ? `[セッションを開く ↗](${new URL(`/sessions/${encodeURIComponent(n.session_id)}`, origin)})\n\n`
     : "";
   const state = n.desired_state;
   const alt = notificationLabels[state];

@@ -1,8 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useId } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useEffect, useId } from "react";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { IconPlus } from "@tabler/icons-react";
 import {
   projectSessionsQueryOptions,
@@ -16,6 +20,12 @@ import { requestErrorStatus } from "@/shared/api";
 import { cn } from "@/shared/lib/cn";
 import { newSessionPath } from "@/shared/lib/session-path";
 import { Button, iconButtonVariants } from "@/shared/ui/design-systems";
+import {
+  pagesAfterSeeMore,
+  readsMorePages,
+  retrySessions,
+  shownPagesQueryOptions,
+} from "../model/project-sessions";
 import { SidebarRetry } from "./sidebar-retry";
 import { SidebarSessionList } from "./sidebar-session-list";
 
@@ -58,7 +68,15 @@ function SidebarProject({
   activeSessionId?: string;
 }) {
   const headingId = useId();
+  const cache = useQueryClient();
   const query = useInfiniteQuery(projectSessionsQueryOptions(project.id));
+  const shown = shownPagesQueryOptions(project.id);
+  const { data: shownPages } = useQuery(shown);
+  const readsMore = readsMorePages(query, shownPages);
+  const { fetchNextPage } = query;
+  useEffect(() => {
+    if (readsMore) void fetchNextPage();
+  }, [readsMore, fetchNextPage]);
   return (
     <section aria-labelledby={headingId} className="mt-6 flex flex-col gap-1.5">
       <div className="group/project flex items-center justify-between gap-2 px-6">
@@ -93,10 +111,7 @@ function SidebarProject({
           label={`Retry sessions in ${project.name}`}
           query={{
             isFetching: query.isFetching,
-            // Keep the Sessions already shown and read only what failed.
-            refetch: query.isFetchNextPageError
-              ? query.fetchNextPage
-              : query.refetch,
+            refetch: retrySessions(query),
           }}
         />
       )}
@@ -106,7 +121,12 @@ function SidebarProject({
             variant="ghost"
             aria-label={`See more sessions in ${project.name}`}
             isDisabled={query.isFetching}
-            onPress={() => void query.fetchNextPage()}
+            onPress={() =>
+              cache.setQueryData(
+                shown.queryKey,
+                pagesAfterSeeMore(query, shownPages),
+              )
+            }
             className="h-auto w-full justify-start rounded-sm border-0 py-1.5 pr-1.5 pl-3 text-caption font-normal text-muted-foreground"
           >
             See more

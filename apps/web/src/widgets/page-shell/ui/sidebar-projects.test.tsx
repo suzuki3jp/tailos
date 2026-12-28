@@ -200,7 +200,7 @@ test("adds the Project's next five Sessions below its own on See more", async ()
   }
 });
 
-test("keeps the shown Sessions and retries only the next ones when See more fails", async () => {
+test("keeps the shown Sessions and offers a retry when See more fails", async () => {
   stubProjectSessions("fail");
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },

@@ -63,7 +63,8 @@ export default {
       `script-src 'self' ${scriptSource}`,
       `style-src 'self' ${styleSource}`,
       "style-src-attr 'unsafe-inline'",
-      "img-src 'self' https://avatars.githubusercontent.com",
+      // The API's origin: images attached to replies, when it is not 'self'.
+      `img-src 'self' ${apiOrigin} https://avatars.githubusercontent.com`,
       "font-src 'self'",
       `connect-src 'self' ${apiOrigin} ${apiOrigin.replace(/^http/, "ws")}${import.meta.env.DEV ? " ws: wss:" : ""}`,
       `form-action 'self' ${apiOrigin} https://github.com`,

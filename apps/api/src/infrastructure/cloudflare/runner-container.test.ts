@@ -1,4 +1,5 @@
 import { expect, test, vi } from "vitest";
+import { maxSessionImages } from "@tailos/core/images";
 
 import {
   createTestBindings,
@@ -762,7 +763,7 @@ test.for([{ oversized: false }, { oversized: true }])(
       expect(order).toEqual([
         "github.com",
         "api.github.com",
-        // Images for pull requests, only with a repository.
+        // Images for pull requests and for replies.
         "images.tailos.internal",
         "chatgpt.com",
         "api.anthropic.com",
@@ -942,10 +943,27 @@ test("a Run publishes images only while its Agent works, up to a limit", async (
   expect(await runner.admitImage()).toEqual({ state: "closed" });
   memory.set("runId", runId);
 
+  // Without a repository, a Turn has nowhere to publish an image to.
+  expect(await runner.admitImage()).toEqual({ state: "closed" });
+  memory.set("repositoryGrant", { value: "sealed", expiresAt: 0, attempts: 0 });
+
   // None of the refusals counted.
-  for (let image = 0; image < maxPublishedImages; image++)
-    expect(await runner.admitImage()).toEqual({ state: "admitted", runId });
+  for (let seq = 1; seq <= maxPublishedImages; seq++)
+    expect(await runner.admitImage("public")).toEqual({
+      state: "admitted",
+      runId,
+      seq,
+    });
   expect(await runner.admitImage()).toEqual({ state: "limit" });
+  // Attached ones count apart, with or without a repository.
+  memory.delete("repositoryGrant");
+  for (let seq = 1; seq <= maxSessionImages; seq++)
+    expect(await runner.admitImage("session")).toEqual({
+      state: "admitted",
+      runId,
+      seq,
+    });
+  expect(await runner.admitImage("session")).toEqual({ state: "limit" });
 });
 
 /** A bucket that keeps objects as text, for the saved work of a Session. */
@@ -1475,6 +1493,8 @@ test("registers the intercepts again when a snapshot is not used after all", asy
     { id: "snapshot", image: "image" },
   );
   const intercepts = [
+    // Replies have images without a repository too.
+    "intercept images.tailos.internal",
     "intercept chatgpt.com",
     "intercept api.anthropic.com",
     "intercept browser.tailos.internal",
@@ -1498,6 +1518,7 @@ test.for([
     inspected: "old-image",
     order: [
       "destroy",
+      "intercept images.tailos.internal",
       "intercept chatgpt.com",
       "intercept api.anthropic.com",
       "intercept browser.tailos.internal",

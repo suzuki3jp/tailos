@@ -5,11 +5,12 @@ export const imageServerName = "tailos_images";
 const imageMcpPath = "/app/image-mcp.cjs";
 
 /**
- * Sends images for Tailos to publish; it needs no credential. The server
- * itself is a bundle of its own: importing it here would add its MCP SDK to
- * the Runner's bundle.
+ * Sends images for Tailos to attach to the reply and, in a Turn with a
+ * repository, to publish; it needs no credential. The server itself is a
+ * bundle of its own: importing it here would add its MCP SDK to the Runner's
+ * bundle.
  */
-export const imageMcpServer = {
+export const imageMcpServer = (repository: boolean) => ({
   command: process.execPath,
-  args: [imageMcpPath],
-};
+  args: repository ? [imageMcpPath, "--publish"] : [imageMcpPath],
+});

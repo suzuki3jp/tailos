@@ -12,9 +12,18 @@ export type ModelAccess = {
   accessVersion: string;
 };
 
-/** The Run that publishes an image, or why it may not. */
+/**
+ * What an image is for: `public` ones are published for pull requests and
+ * issues, `session` ones are attached to the reply on the Session's page.
+ */
+export type ImageUse = "public" | "session";
+
+/**
+ * The Run that publishes or attaches an image, and the image's place among
+ * the Run's images of the same use, from 1; or why it may not.
+ */
 export type ImageAdmission =
-  | { state: "admitted"; runId: string }
+  | { state: "admitted"; runId: string; seq: number }
   | { state: "closed" | "limit" };
 
 /** RPC methods used by the API Worker and the egress entrypoints. */
@@ -44,8 +53,11 @@ export interface RunnerControl {
    * Run's deadline. False when it cannot be asked.
    */
   agentWorking(): Promise<boolean>;
-  /** Counts an image that the current Run's working Agent publishes. */
-  admitImage(): Promise<ImageAdmission>;
+  /**
+   * Counts an image that the current Run's working Agent publishes or
+   * attaches. Only a Run with a repository publishes.
+   */
+  admitImage(use?: ImageUse): Promise<ImageAdmission>;
   /** The current Turn's Browser Run session, acquired on first use. */
   browserSession(): Promise<string | null>;
   /** Forwards a request for one of the Session's dev servers. */

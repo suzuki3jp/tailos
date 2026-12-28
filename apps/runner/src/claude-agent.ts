@@ -426,7 +426,7 @@ async function runTurns(
                 ...tools,
                 browserToolNames,
                 inspectionToolNames,
-                ...(writable ? [imageToolNames] : []),
+                imageToolNames,
               ],
               skills: "all",
               mcpServers: {
@@ -434,8 +434,9 @@ async function runTurns(
                   join(environment, "browser"),
                 ),
                 [inspectionServerName]: inspectionMcpServer,
-                // Images are for pull requests and issues.
-                ...(writable && { [imageServerName]: imageMcpServer }),
+                // Every Turn attaches images to its reply; only one with a
+                // repository publishes them for pull requests and issues.
+                [imageServerName]: imageMcpServer(writable),
               },
             }
           : // Revisions may only summarize the existing answer.

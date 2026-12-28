@@ -251,7 +251,8 @@ process.exit(1);`,
       'mcp_servers.tailos_inspect.url="http://mcp.tailos.internal/mcp"',
       'mcp_servers.tailos_inspect.default_tools_approval_mode="approve"',
       `mcp_servers.tailos_images.command=${JSON.stringify(process.execPath)}`,
-      'mcp_servers.tailos_images.args=["/app/image-mcp.cjs"]',
+      // With a repository, it publishes images for pull requests too.
+      'mcp_servers.tailos_images.args=["/app/image-mcp.cjs","--publish"]',
       'mcp_servers.tailos_images.default_tools_approval_mode="approve"',
     ]),
   );
@@ -311,8 +312,11 @@ process.exit(1);`,
   expect(args).toContain(
     'mcp_servers.tailos_inspect.url="http://mcp.tailos.internal/mcp"',
   );
-  // Images are for pull requests and issues.
-  expect(args.join("\n")).not.toContain("tailos_images");
+  // Images attach to the reply; publishing them is for pull requests and
+  // issues, which need a repository.
+  expect(args).toContain(
+    'mcp_servers.tailos_images.args=["/app/image-mcp.cjs"]',
+  );
 });
 
 test("a comment Routine's turn writes like any other Turn and may answer with questions alone", async () => {

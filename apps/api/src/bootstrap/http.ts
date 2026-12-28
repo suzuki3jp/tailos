@@ -53,6 +53,7 @@ import { inspectionStore } from "@/infrastructure/inspection.ts";
 import { createMcpRoutes } from "@/presentation/http/handlers/mcp/mcp.ts";
 import { createImageRoutes } from "@/presentation/http/handlers/images/images.ts";
 import { readImage } from "@/infrastructure/r2/images.ts";
+import { readOwnedSessionImage } from "@/infrastructure/session-images.ts";
 import { createMcpKeyRoutes } from "@/presentation/http/handlers/mcp-keys/mcp-keys.ts";
 import { d1McpKeys } from "@/infrastructure/d1/mcp-keys.ts";
 import { d1Projects } from "@/infrastructure/d1/projects.ts";
@@ -78,8 +79,15 @@ const agentConnected =
     return status.state === "connected";
   };
 
+/** The owner's Sessions, with the images attached to their replies. */
+const sessionStore = (env: Bindings) => ({
+  ...d1Sessions(env.DB),
+  image: (ownerId: string, sessionId: string, imageId: string) =>
+    readOwnedSessionImage(env, ownerId, sessionId, imageId),
+});
+
 const { sessionRoutes, userSessionRoutes, projectSessionRoutes } =
-  createSessionRoutes((env) => d1Sessions(env.DB), operatorAuth, {
+  createSessionRoutes(sessionStore, operatorAuth, {
     deps: (env) => ({
       project: async (ownerId, projectId) =>
         (await d1Projects(env.DB).settings(ownerId)).find(

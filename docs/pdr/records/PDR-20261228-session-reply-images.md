@@ -10,6 +10,9 @@ paths:
   - packages/core/src/images.ts
   - apps/api/src/bootstrap/image-egress.ts
   - apps/api/src/infrastructure/r2/**
+  - apps/api/src/infrastructure/d1/session-images.ts
+  - apps/api/src/infrastructure/d1/sessions.ts
+  - apps/api/src/infrastructure/session-images.ts
   - apps/api/src/infrastructure/cloudflare/runner-container.ts
   - apps/api/src/presentation/http/handlers/sessions/**
   - apps/runner/src/image-mcp.ts

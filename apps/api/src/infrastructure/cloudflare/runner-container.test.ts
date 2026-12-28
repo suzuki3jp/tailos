@@ -701,10 +701,7 @@ test.for([{ oversized: false }, { oversized: true }])(
     t.onTestFinished(() => {
       vi.restoreAllMocks();
     });
-    class ImmediateRunner extends RunnerContainer {
-      protected override idleMs = 0;
-    }
-    const runner = new ImmediateRunner(
+    const runner = new RunnerContainer(
       {
         storage: memoryStorage(memory),
         container: {
@@ -1154,7 +1151,8 @@ test.for([
     expect(requests).toStrictEqual(["PUT /continuity", "POST /job"]);
     await runner.alarm();
 
-    expect(destroy).not.toHaveBeenCalled();
+    expect(destroy).toHaveBeenCalledOnce();
+    expect(memory.has("idleUntil")).toBe(false);
     const savedKey = `sessions/v1/${sessionId}/continuity/${runId}`;
     expect(objects.get(savedKey)).toBe("next work");
     // The new snapshot holds the saved work, for the image it was taken from.
@@ -1276,7 +1274,10 @@ test("keeps a saved Session's container waiting for its next Turn, then ends it"
   ]);
   const setAlarm = vi.fn(async (_at: number) => {});
   const destroy = vi.fn(async () => {});
-  const runner = new RunnerContainer(
+  class WaitingRunner extends RunnerContainer {
+    protected override idleMs = 180_000;
+  }
+  const runner = new WaitingRunner(
     {
       storage: memoryStorage(memory, setAlarm),
       container: {

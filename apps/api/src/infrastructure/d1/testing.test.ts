@@ -104,8 +104,60 @@ test.for(implementations)(
     await expect(db.prepare("SELECT * FROM missing").all()).rejects.toThrow(
       "D1_ERROR: no such table: missing",
     );
-    await expect(db.prepare("BEGIN").run()).rejects.toThrow("D1_ERROR");
-    await expect(db.prepare("SAVEPOINT s").run()).rejects.toThrow("D1_ERROR");
+    // Nothing may follow the statement, not even a comment.
+    await expect(db.prepare("SELECT 1 AS a; -- note").first()).rejects.toThrow(
+      "D1_ERROR",
+    );
+    expect(await db.prepare("-- note\nSELECT 1 AS a").first("a")).toBe(1);
+  },
+);
+
+test.for(implementations)(
+  "$name: rejects transaction statements and keeps the batch atomic",
+  async ({ create }, t) => {
+    const db = await tables(t, create);
+    for (const sql of [
+      "BEGIN",
+      "COMMIT",
+      "END",
+      "end transaction",
+      "ROLLBACK",
+      "SAVEPOINT s",
+      "RELEASE s",
+      "/* note */ COMMIT",
+      "-- note\nEND",
+      "; COMMIT",
+    ]) {
+      await expect(
+        db.batch([
+          db.prepare("INSERT INTO parents VALUES (3, 'c')"),
+          db.prepare(sql),
+          db.prepare("INSERT INTO parents VALUES (4, 'a')"),
+        ]),
+        sql,
+      ).rejects.toThrow("D1_ERROR");
+      expect(await count(db, "parents"), sql).toBe(2);
+    }
+    expect(
+      await db.prepare("SELECT CASE WHEN 1 THEN 'commit' END AS a").first("a"),
+    ).toBe("commit");
+  },
+);
+
+test.for(implementations)(
+  "$name: executes one statement per line",
+  async ({ create }, t) => {
+    const db = await tables(t, create);
+    expect(
+      await db.exec(
+        "INSERT INTO parents VALUES (3, 'c')\nINSERT INTO parents VALUES (4, 'd');",
+      ),
+    ).toMatchObject({ count: 2 });
+    expect(await count(db, "parents")).toBe(4);
+    for (const sql of ["BEGIN", "END", "SAVEPOINT s"])
+      await expect(db.exec(sql), sql).rejects.toThrow(
+        `D1_EXEC_ERROR: Error in line 1: ${sql}: `,
+      );
   },
 );
 

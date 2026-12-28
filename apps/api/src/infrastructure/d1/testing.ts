@@ -80,7 +80,7 @@ class MemoryStatement {
 
   /** Reports what node:sqlite would accept silently and D1 would not. */
   #prepare() {
-    if (/^\s*(?:begin|commit|rollback|savepoint|release)\b/i.test(this.#sql))
+    if (this.#controlsTransaction())
       throw new Error("D1_ERROR: Use batch() instead of SQL transactions.");
     const statement = this.#db.prepare(this.#sql);
     if (this.#sql.trim().length > statement.sourceSQL.trim().length)
@@ -92,6 +92,16 @@ class MemoryStatement {
         "D1_ERROR: Wrong number of parameter bindings for SQL query.",
       );
     return statement;
+  }
+
+  /** Asks SQLite, since comments can precede the keyword and triggers use it. */
+  #controlsTransaction() {
+    if (!/\b(?:begin|commit|end|rollback|savepoint|release)\b/i.test(this.#sql))
+      return false;
+    return this.#db
+      .prepare(`EXPLAIN ${this.#sql}`)
+      .all()
+      .some(({ opcode }) => opcode === "AutoCommit" || opcode === "Savepoint");
   }
 
   /** node:sqlite binds NULL to missing parameters. EXPLAIN runs nothing. */
@@ -185,12 +195,18 @@ function memoryD1(db: DatabaseSync): D1Database {
       }
     },
     async exec(sql: string) {
-      try {
-        db.exec(sql);
-        return { count: sql.trim().split("\n").length, duration: 0 };
-      } catch (error) {
-        throw d1Error(error);
-      }
+      // Like D1, each line is a statement.
+      const lines = sql.trim().split("\n");
+      for (const [index, line] of lines.entries())
+        try {
+          new MemoryStatement(db, line).execute();
+        } catch (error) {
+          throw new Error(
+            `D1_EXEC_ERROR: Error in line ${index + 1}: ${line}: ${(error as Error).message}`,
+            { cause: error },
+          );
+        }
+      return { count: lines.length, duration: 0 };
     },
   };
   return d1 as unknown as D1Database;

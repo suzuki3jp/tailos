@@ -28,6 +28,11 @@ test("rejects tests and fixtures that start another process", () => {
     [handlerTest, "@/infrastructure/cloudflare/testing.ts"],
     ["apps/api/src/infrastructure/cloudflare/new.test.ts", "./testing.ts"],
     ["apps/api/src/infrastructure/d1/testing.ts", "miniflare"],
+    ["apps/api/src/application/new.spec.ts", "node:child_process"],
+    [
+      "apps/api/src/application/new.spec.ts",
+      "@/infrastructure/cloudflare/testing.ts",
+    ],
     ["apps/web/src/app/new.test.tsx", "@playwright/test"],
     ["tools/new.test.mjs", "child_process"],
   ]) {

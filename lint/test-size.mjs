@@ -72,7 +72,7 @@ export const processTests = new Map([
   ],
 ]);
 
-const testModule = /(?:\.test|(?:^|\/)testing)\.[cm]?[jt]sx?$/;
+const testModule = /(?:\.(?:test|spec)|(?:^|\/)testing)\.[cm]?[jt]sx?$/;
 const workerdFixture =
   /^apps\/api\/src\/infrastructure\/cloudflare\/testing(?:\.ts)?$/;
 // Only tests use these, so a helper under any file name counts as a test.

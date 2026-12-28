@@ -1,4 +1,4 @@
-import { imageUploadUrl, maxImageBytes } from "@tailos/core/images";
+import { imageHost, imageUploadUrl, maxImageBytes } from "@tailos/core/images";
 import { expect, test, vi, type TestContext } from "vitest";
 import type { Bindings, ImageAdmission } from "@/bindings.ts";
 import app from "@/bootstrap/http.ts";
@@ -70,6 +70,16 @@ test("publishes an image that anyone with its URL can see", async (t) => {
   // The same image gets another URL.
   const again = (await (await send(png)).json()) as { url: string };
   expect(again.url).not.toBe(url);
+});
+
+test("accepts an intercepted URL that leaves out the root path", async (t) => {
+  const { bindings, own } = await setup(t);
+  const request = new Request(imageUploadUrl, { method: "POST", body: png });
+  // Node adds the slash to a Request's URL; the deployed container's
+  // interception may not.
+  Object.defineProperty(request, "url", { value: `http://${imageHost}` });
+  const published = await publishFromTurn(request, bindings, own.sessionId);
+  expect(published.status).toBe(201);
 });
 
 test("serves nothing else that the bucket holds", async (t) => {

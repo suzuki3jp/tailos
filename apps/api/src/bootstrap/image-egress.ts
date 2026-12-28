@@ -44,8 +44,9 @@ export async function publishFromTurn(
   env: Bindings,
   sessionId: string,
 ): Promise<Response> {
-  // Interception matches the host only.
-  if (request.url !== imageUploadUrl || request.method !== "POST")
+  // Interception matches the host only. The URL is normalized because an
+  // intercepted request's may lack the slash of the root path.
+  if (new URL(request.url).href !== imageUploadUrl || request.method !== "POST")
     return refused(404, `Send an image by POST to ${imageUploadUrl}.`);
   const bytes = await readImageBody(request);
   if (!bytes)

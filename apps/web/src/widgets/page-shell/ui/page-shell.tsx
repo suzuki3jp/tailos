@@ -1,4 +1,5 @@
 import { Button } from "@/shared/ui/design-systems";
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
@@ -47,11 +48,12 @@ function Sidebar({
     <>
       <div className="flex h-15 shrink-0 items-center gap-2.5 px-3">
         <Link href="/" aria-label="Tailos home" className="shrink-0 rounded-md">
-          <img
+          <Image
             src="/assets/design-system/tailos-symbol.png"
             alt=""
             width={48}
             height={48}
+            loading="eager"
           />
         </Link>
         {projectControl}

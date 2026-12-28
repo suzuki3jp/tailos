@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { setTimeout } from "node:timers/promises";
 import { test } from "node:test";
 
@@ -113,10 +114,17 @@ test("the image installs the Agent SDK and browser tool versions the Runner is b
     "utf8",
   );
   assert.ok(
-    dockerfile.includes("COPY dist/runner.cjs dist/browser-mcp.cjs ./\n"),
+    dockerfile.includes(
+      "COPY dist/runner.cjs dist/browser-mcp.cjs dist/image-mcp.cjs ./\n",
+    ),
   );
   assert.ok(dockerfile.includes("WORKDIR /app\n"));
   assert.ok(browserMcp.includes('"/app/browser-mcp.cjs"'));
+  const imageMcp = await readFile(
+    new URL("src/image-mcp.ts", runnerRoot),
+    "utf8",
+  );
+  assert.ok(imageMcp.includes('"/app/image-mcp.cjs"'));
   assert.ok(dockerfile.includes("--prefix /opt/tailos-browser "));
   assert.ok(
     browserMcp.includes(
@@ -124,3 +132,65 @@ test("the image installs the Agent SDK and browser tool versions the Runner is b
     ),
   );
 });
+
+test(
+  "the standalone image tool bundle answers over stdio",
+  { timeout: 30_000 },
+  async () => {
+    const runnerRoot = new URL("../", import.meta.url);
+    execFileSync("pnpm", ["run", "build"], { cwd: runnerRoot });
+    const directory = await mkdtemp(join(tmpdir(), "tailos-image-bundle-"));
+    try {
+      const bundle = join(directory, "image-mcp.cjs");
+      await copyFile(new URL("dist/image-mcp.cjs", runnerRoot), bundle);
+      const messages = [
+        {
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-06-18",
+            capabilities: {},
+            clientInfo: { name: "test", version: "0" },
+          },
+        },
+        { method: "notifications/initialized" },
+        { id: 2, method: "tools/list" },
+        {
+          id: 3,
+          method: "tools/call",
+          params: { name: "publish_image", arguments: { path: "shot.png" } },
+        },
+      ];
+      const child = spawn(process.execPath, [bundle], {
+        cwd: directory,
+        env: { PATH: process.env.PATH },
+        stdio: ["pipe", "pipe", "inherit"],
+      });
+      const exited = once(child, "exit");
+      const answers = new Map();
+      for (const message of messages)
+        child.stdin.write(
+          `${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`,
+        );
+      for await (const line of createInterface({ input: child.stdout })) {
+        const { id, result } = JSON.parse(line);
+        answers.set(id, result);
+        // The Agent closing the connection ends the server.
+        if (answers.has(2) && answers.has(3)) child.stdin.end();
+      }
+      assert.equal((await exited)[0], 0);
+      // Codex shows its model no more than about this much of them.
+      const { instructions } = answers.get(1);
+      assert.match(instructions, /pull requests/);
+      assert.ok(instructions.length <= 250);
+      assert.deepEqual(
+        answers.get(2).tools.map(({ name }) => name),
+        ["publish_image"],
+      );
+      assert.equal(answers.get(3).isError, true);
+      assert.match(answers.get(3).content[0].text, /absolute path/);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);

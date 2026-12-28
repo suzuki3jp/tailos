@@ -12,6 +12,11 @@ export type ModelAccess = {
   accessVersion: string;
 };
 
+/** The Run that publishes an image, or why it may not. */
+export type ImageAdmission =
+  | { state: "admitted"; runId: string }
+  | { state: "closed" | "limit" };
+
 /** RPC methods used by the API Worker and the egress entrypoints. */
 export interface RunnerControl {
   schedule(runId: string, sessionId: string): Promise<void>;
@@ -39,6 +44,8 @@ export interface RunnerControl {
    * Run's deadline. False when it cannot be asked.
    */
   agentWorking(): Promise<boolean>;
+  /** Counts an image that the current Run's working Agent publishes. */
+  admitImage(): Promise<ImageAdmission>;
   /** The current Turn's Browser Run session, acquired on first use. */
   browserSession(): Promise<string | null>;
   /** Forwards a request for one of the Session's dev servers. */
@@ -54,8 +61,17 @@ export type RunArtifactsBucket = {
   get(key: string): Promise<{
     text(): Promise<string>;
     body?: unknown;
+    size?: number;
+    httpMetadata?: { contentType?: string };
   } | null>;
-  put(key: string, contents: string): Promise<unknown>;
+  put(
+    key: string,
+    contents: string | Uint8Array,
+    options?: {
+      httpMetadata?: { contentType?: string };
+      customMetadata?: Record<string, string>;
+    },
+  ): Promise<unknown>;
   delete?(key: string): Promise<void>;
   list?(options: { prefix: string; limit: number; cursor?: string }): Promise<{
     objects: { key: string; uploaded: Date }[];

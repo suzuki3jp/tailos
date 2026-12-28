@@ -250,6 +250,9 @@ process.exit(1);`,
       // Tailos data, which needs no key here.
       'mcp_servers.tailos_inspect.url="http://mcp.tailos.internal/mcp"',
       'mcp_servers.tailos_inspect.default_tools_approval_mode="approve"',
+      `mcp_servers.tailos_images.command=${JSON.stringify(process.execPath)}`,
+      'mcp_servers.tailos_images.args=["/app/image-mcp.cjs"]',
+      'mcp_servers.tailos_images.default_tools_approval_mode="approve"',
     ]),
   );
   expect(shellEnvironment.TMPDIR).toBe(join(environment, "tmp"));
@@ -308,6 +311,8 @@ process.exit(1);`,
   expect(args).toContain(
     'mcp_servers.tailos_inspect.url="http://mcp.tailos.internal/mcp"',
   );
+  // Images are for pull requests and issues.
+  expect(args.join("\n")).not.toContain("tailos_images");
 });
 
 test("a comment Routine's turn writes like any other Turn and may answer with questions alone", async () => {

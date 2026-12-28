@@ -34,6 +34,7 @@ import {
   withDiagnosticSpan,
 } from "@/diagnostic-operations.ts";
 import { browserMcpServer, browserServerName } from "@/browser-mcp.ts";
+import { imageMcpServer, imageServerName } from "@/image-mcp.ts";
 import { inspectionMcpServer, inspectionServerName } from "@/inspection-mcp.ts";
 
 type ClaudeJob = Extract<RepositoryJob, { engine: "claude" }>;
@@ -48,6 +49,7 @@ export type ClaudeRuntime = {
 };
 
 const browserToolNames = `mcp__${browserServerName}__*`;
+const imageToolNames = `mcp__${imageServerName}__*`;
 const inspectionToolNames = `mcp__${inspectionServerName}__*`;
 
 // The SDK ships Claude Code as a platform-specific binary, so the image
@@ -420,13 +422,20 @@ async function runTurns(
         ...(first
           ? {
               tools,
-              allowedTools: [...tools, browserToolNames, inspectionToolNames],
+              allowedTools: [
+                ...tools,
+                browserToolNames,
+                inspectionToolNames,
+                ...(writable ? [imageToolNames] : []),
+              ],
               skills: "all",
               mcpServers: {
                 [browserServerName]: browserMcpServer(
                   join(environment, "browser"),
                 ),
                 [inspectionServerName]: inspectionMcpServer,
+                // Images are for pull requests and issues.
+                ...(writable && { [imageServerName]: imageMcpServer }),
               },
             }
           : // Revisions may only summarize the existing answer.

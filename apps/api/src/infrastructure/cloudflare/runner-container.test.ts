@@ -15,6 +15,7 @@ import {
   maxPushedBranches,
   placeholderClaudeToken,
   RunnerContainer,
+  maxPublishedImages,
 } from "@/infrastructure/cloudflare/runner-container.ts";
 import { runSession } from "@/infrastructure/cloudflare/run-start.ts";
 import type { DiagnosticBatch } from "@tailos/core/diagnostics";
@@ -721,6 +722,7 @@ test.for([{ oversized: false }, { oversized: true }])(
           BrowserRunEgress: egress,
           DevServerIngress: egress,
           InspectionMcpEgress: egress,
+          ImageUploadEgress: egress,
         },
       } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
       {
@@ -760,6 +762,8 @@ test.for([{ oversized: false }, { oversized: true }])(
       expect(order).toEqual([
         "github.com",
         "api.github.com",
+        // Images for pull requests, only with a repository.
+        "images.tailos.internal",
         "chatgpt.com",
         "api.anthropic.com",
         // The Agent's browser and dev servers, over plain HTTP.
@@ -907,6 +911,41 @@ test("the Agent works only while the Runner says so, before the Run's deadline",
   expect(await runner.agentWorking()).toBe(false);
   container.running = true;
   expect(await runner.agentWorking()).toBe(true);
+});
+
+test("a Run publishes images only while its Agent works, up to a limit", async () => {
+  const runId = crypto.randomUUID();
+  const memory = new Map<string, unknown>();
+  const runner = new RunnerContainer(
+    {
+      storage: memoryStorage(memory),
+    } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
+    {} as ConstructorParameters<typeof RunnerContainer>[1],
+  );
+  const working = vi.spyOn(runner, "agentWorking").mockResolvedValue(true);
+  expect(await runner.admitImage()).toEqual({ state: "closed" });
+
+  await runner.schedule(runId, "session");
+  working.mockResolvedValueOnce(false);
+  expect(await runner.admitImage()).toEqual({ state: "closed" });
+  // The Turn ended, or another one began, while the Runner was asked.
+  working.mockImplementationOnce(async () => {
+    memory.set("agentEgressClosed", true);
+    return true;
+  });
+  expect(await runner.admitImage()).toEqual({ state: "closed" });
+  memory.delete("agentEgressClosed");
+  working.mockImplementationOnce(async () => {
+    memory.set("runId", crypto.randomUUID());
+    return true;
+  });
+  expect(await runner.admitImage()).toEqual({ state: "closed" });
+  memory.set("runId", runId);
+
+  // None of the refusals counted.
+  for (let image = 0; image < maxPublishedImages; image++)
+    expect(await runner.admitImage()).toEqual({ state: "admitted", runId });
+  expect(await runner.admitImage()).toEqual({ state: "limit" });
 });
 
 /** A bucket that keeps objects as text, for the saved work of a Session. */
@@ -1061,6 +1100,7 @@ test.for([
           BrowserRunEgress: () => ({}),
           DevServerIngress: () => ({}),
           InspectionMcpEgress: () => ({}),
+          ImageUploadEgress: () => ({}),
         },
       } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
       {
@@ -1423,6 +1463,7 @@ test("registers the intercepts again when a snapshot is not used after all", asy
         BrowserRunEgress: () => ({}),
         DevServerIngress: () => ({}),
         InspectionMcpEgress: () => ({}),
+        ImageUploadEgress: () => ({}),
       },
     } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
     {} as ConstructorParameters<typeof RunnerContainer>[1],
@@ -1482,6 +1523,7 @@ test.for([
           BrowserRunEgress: () => ({}),
           DevServerIngress: () => ({}),
           InspectionMcpEgress: () => ({}),
+          ImageUploadEgress: () => ({}),
         },
       } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
       {} as ConstructorParameters<typeof RunnerContainer>[1],

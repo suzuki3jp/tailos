@@ -25,6 +25,18 @@ test("uses the Web origin for GitHub OAuth and accepts only the authorized proxy
   expect((await request("/webhooks/github", { headers: proxy })).status).toBe(
     404,
   );
+  // Published images are served by the production API only.
+  const images = vi.fn();
+  expect(
+    (
+      await preview.fetch(
+        new Request(`${upstream}/images/${"a".repeat(43)}`, { headers: proxy }),
+        { ...env, RUN_ARTIFACTS: { get: images, put: images } },
+        ctx,
+      )
+    ).status,
+  ).toBe(404);
+  expect(images).not.toHaveBeenCalled();
   expect(
     (
       await request("/api/v1/auth/login", {

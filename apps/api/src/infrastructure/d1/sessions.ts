@@ -100,6 +100,15 @@ export async function sessionOwner(database: D1Database, id: string) {
   return session?.ownerId ?? null;
 }
 
+/** The Project a Session belongs to, if it has one. */
+export async function sessionProject(database: D1Database, id: string) {
+  const [session] = await drizzle(database)
+    .select({ projectId: sessions.projectId })
+    .from(sessions)
+    .where(eq(sessions.id, id));
+  return session?.projectId ?? null;
+}
+
 export function d1Sessions(database: D1Database) {
   const db = drizzle(database);
   const summaries = () =>

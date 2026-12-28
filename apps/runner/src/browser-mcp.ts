@@ -117,6 +117,10 @@ export async function runBrowserMcp(
       browserCdpUrl,
       "--output-dir",
       outputDirectory,
+      // Other tools, such as publishing an image, take the paths it answers
+      // with, and need not run in the same directory.
+      "--file-paths",
+      "absolute",
     ],
     { stdio: ["pipe", "pipe", "inherit"] },
   );

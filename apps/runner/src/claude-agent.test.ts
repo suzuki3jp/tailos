@@ -148,6 +148,7 @@ test("runs an implementation turn inside the workspace with only the Run's crede
       "Bash",
       "mcp__playwright__*",
       "mcp__tailos_inspect__*",
+      "mcp__tailos_images__*",
     ],
     skills: "all",
     outputFormat: { type: "json_schema" },
@@ -185,6 +186,10 @@ test("runs an implementation turn inside the workspace with only the Run's crede
   expect(options.mcpServers?.tailos_inspect).toEqual({
     type: "http",
     url: "http://mcp.tailos.internal/mcp",
+  });
+  expect(options.mcpServers?.tailos_images).toEqual({
+    command: process.execPath,
+    args: ["/app/image-mcp.cjs"],
   });
   // Nothing of the Runner's own environment leaks in.
   expect(
@@ -345,6 +350,8 @@ test("returns plain text when the job has no repository", async () => {
     "tailos_inspect",
   ]);
   expect(calls[0]!.options.allowedTools).toContain("mcp__playwright__*");
+  // Images are for pull requests and issues.
+  expect(calls[0]!.options.allowedTools).not.toContain("mcp__tailos_images__*");
 });
 
 test("asks the same session to shorten an oversized answer without tools", async (t) => {

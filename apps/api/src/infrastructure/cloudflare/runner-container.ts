@@ -21,7 +21,12 @@ import {
   type RunnerJob,
 } from "@tailos/core/runner";
 import * as v from "valibot";
-import type { Bindings, ModelAccess, RunnerControl } from "@/bindings.ts";
+import type {
+  Bindings,
+  ImageAdmission,
+  ModelAccess,
+  RunnerControl,
+} from "@/bindings.ts";
 import { advanceRun } from "@/infrastructure/d1/run-execution.ts";
 import {
   type RunnerDriver,
@@ -60,10 +65,14 @@ import {
   devServerPort,
   devServerPorts,
 } from "@tailos/core/browser";
+import { imageHost } from "@tailos/core/images";
 import { inspectionHost } from "@tailos/core/inspection";
 
 /** The Session whose owner's data the Turn's Agent reads. */
 export type InspectionMcpProps = { sessionId: string };
+
+/** The Session whose Agent publishes an image. */
+export type ImageUploadProps = { sessionId: string };
 
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 250));
 
@@ -96,6 +105,7 @@ type RunnerExports = {
   BrowserRunEgress(options: { props: BrowserRunProps }): Fetcher;
   DevServerIngress(options: { props: BrowserRunProps }): Fetcher;
   InspectionMcpEgress(options: { props: InspectionMcpProps }): Fetcher;
+  ImageUploadEgress(options: { props: ImageUploadProps }): Fetcher;
 };
 
 /**
@@ -182,6 +192,11 @@ const pushedBranchesStorage = "pushedBranches";
 /** The most branches one Run records. */
 export const maxPushedBranches = 20;
 
+/** How many images the current Run published. */
+const publishedImagesStorage = "publishedImages";
+/** The most images one Run publishes, to stop an Agent that keeps sending. */
+export const maxPublishedImages = 20;
+
 /** Runs of this Session that wait for the current one to finish. */
 const queuedRuns = "queuedRuns";
 /**
@@ -198,6 +213,7 @@ const runStorage = [
   agentEgressClosed,
   continuityRunStorage,
   pushedBranchesStorage,
+  publishedImagesStorage,
 ] as const;
 const runnerHeaders = (key: string | undefined) =>
   key ? { Authorization: `Bearer ${key}` } : undefined;
@@ -577,12 +593,18 @@ export class RunnerContainer
     // A kept container serves the Session's later Runs too, so the egress
     // Workers ask for the Run that is current then.
     const props = { props: { sessionId: egress.sessionId } };
-    if (egress.github)
+    if (egress.github) {
       for (const host of githubEgressHosts)
         await container.interceptOutboundHttps(
           host,
           exports.GitHubEgress(props),
         );
+      // Images are for pull requests and issues, which need GitHub.
+      await container.interceptOutboundHttp(
+        imageHost,
+        exports.ImageUploadEgress(props),
+      );
+    }
     // Both providers' hosts: the egress Worker adds credentials only for the
     // provider of the Run that is current then.
     for (const host of modelEgressHosts)
@@ -744,6 +766,24 @@ export class RunnerContainer
       // Without an answer, nothing says that the Agent still works.
     }
     return false;
+  }
+
+  async admitImage(): Promise<ImageAdmission> {
+    const runId = await this.ctx.storage.get<string>("runId");
+    if (!runId || !(await this.agentWorking())) return { state: "closed" };
+    return this.ctx.storage.transaction(async (storage) => {
+      // The Turn may have ended while the Runner was asked.
+      if (
+        (await storage.get<string>("runId")) !== runId ||
+        (await storage.get<boolean>(agentEgressClosed))
+      )
+        return { state: "closed" };
+      const published =
+        (await storage.get<number>(publishedImagesStorage)) ?? 0;
+      if (published >= maxPublishedImages) return { state: "limit" };
+      await storage.put(publishedImagesStorage, published + 1);
+      return { state: "admitted", runId };
+    });
   }
 
   /** The Run's GitHub token, for the egress Worker that adds it to requests. */

@@ -51,6 +51,8 @@ import { createDiagnosticIngestRoutes } from "@/presentation/http/handlers/diagn
 import { authenticateMcpKey } from "@/infrastructure/auth/mcp-key.ts";
 import { inspectionStore } from "@/infrastructure/inspection.ts";
 import { createMcpRoutes } from "@/presentation/http/handlers/mcp/mcp.ts";
+import { createImageRoutes } from "@/presentation/http/handlers/images/images.ts";
+import { readImage } from "@/infrastructure/r2/images.ts";
 import { createMcpKeyRoutes } from "@/presentation/http/handlers/mcp-keys/mcp-keys.ts";
 import { d1McpKeys } from "@/infrastructure/d1/mcp-keys.ts";
 import { d1Projects } from "@/infrastructure/d1/projects.ts";
@@ -228,6 +230,15 @@ app.use(`${directBrowserApiPath}/*`, async (c, next) => {
 app.route(directBrowserApiPath, browserApi);
 app.route(`${directBrowserApiPath}/auth`, loginRoutes);
 app.route("/mcp", createMcpRoutes(authenticateMcpKey, inspectionStore));
+// Public: pull requests show these images, and GitHub fetches them unsigned.
+app.route(
+  "/images",
+  createImageRoutes((env, id) =>
+    env.RUN_ARTIFACTS
+      ? readImage(env.RUN_ARTIFACTS, id)
+      : Promise.resolve(null),
+  ),
+);
 app.route("/webhooks/github", githubWebhook);
 app.route(
   "/_runner/runs",

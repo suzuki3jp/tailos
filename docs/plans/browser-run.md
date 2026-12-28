@@ -8,7 +8,7 @@
 | --- | --- |
 | [ブラウザ](../pdr/records/PDR-20261208-agent-browser-run.md) | すべての Turn で使える。Playwright MCP、トークンを置かない中継、外部通信の許可、1 Turn 1 セッション、`keepAlive` 20 分、dev server は固定の 8 ポート |
 | [Agent のサンドボックス](../pdr/records/PDR-20261217-agent-sandbox-container-boundary.md) | Codex・Claude Code のサンドボックスを使わない。dev server は Agent が普通のコマンドで起動し、コンテナの `localhost` で届く |
-| [PR の画像](../pdr/records/PDR-20261208-pr-screenshot-images.md) | この計画では実装しない（suzuki3jp/tailos#235） |
+| [PR の画像](../pdr/records/PDR-20261227-pr-images-public-url.md) | この計画では実装しない（suzuki3jp/tailos#235） |
 
 ## 全体の構成
 

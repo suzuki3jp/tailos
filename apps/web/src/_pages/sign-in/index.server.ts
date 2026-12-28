@@ -1,1 +1,1 @@
-export { isSignedIn } from "./api/is-signed-in.server";
+export { getSignInState } from "./api/sign-in-state.server";

@@ -17,10 +17,11 @@ export function Account() {
       </p>
     );
   const { data } = account;
-  if (!data || "error" in data) {
+  // A failed refetch keeps the data of the last successful one.
+  if (account.isError || !data || "error" in data) {
     return (
       <RequestState
-        status={data?.error}
+        status={data && "error" in data ? data.error : undefined}
         missing="GitHub ログインが設定されていません。"
         retry={() => void account.refetch()}
       />

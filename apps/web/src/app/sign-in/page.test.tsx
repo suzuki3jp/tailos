@@ -11,8 +11,12 @@ vi.mock("next/navigation", () => ({
 
 afterEach(() => vi.unstubAllGlobals());
 
-function open(status: number, query: Record<string, string> = {}) {
-  vi.stubGlobal("fetch", async () => new Response("{}", { status }));
+/** A `null` status is a profile request that got no answer. */
+function open(status: number | null, query: Record<string, string> = {}) {
+  vi.stubGlobal("fetch", async () => {
+    if (status === null) throw new TypeError("fetch failed");
+    return new Response("{}", { status });
+  });
   return Page({ searchParams: Promise.resolve(query) });
 }
 
@@ -29,15 +33,26 @@ test.each([
   },
 );
 
-test.each([401, 503])(
-  "offers the GitHub login when the profile answers %i",
+test("offers the GitHub login to a signed-out visitor", async () => {
+  const html = renderToStaticMarkup(
+    await open(401, { returnTo: "/sessions/s1" }),
+  );
+  expect(html).toContain('method="post"');
+  expect(html).toContain('/auth/login?returnTo=%2Fsessions%2Fs1"');
+  expect(html).not.toContain('role="alert"');
+});
+
+test.each([503, null])(
+  "offers a retry that keeps the path when the profile answers %s",
   async (status) => {
     const html = renderToStaticMarkup(
       await open(status, { returnTo: "/sessions/s1" }),
     );
-    expect(html).toContain('method="post"');
-    expect(html).toContain('/auth/login?returnTo=%2Fsessions%2Fs1"');
-    expect(html).not.toContain('role="alert"');
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('<form action="/sign-in">');
+    expect(html).toMatch(/<button [^>]*name="returnTo"/);
+    expect(html).toMatch(/<button [^>]*value="\/sessions\/s1"/);
+    expect(html).not.toContain("/auth/login");
   },
 );
 

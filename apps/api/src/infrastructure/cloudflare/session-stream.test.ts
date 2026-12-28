@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { assert, expect, test } from "vitest";
-import { createTestBindings } from "@/infrastructure/d1/testing.ts";
+import { createWorkerdBindings } from "@/infrastructure/cloudflare/testing.ts";
 import {
   createTestOperator,
   testLoginBindings,
@@ -34,7 +34,7 @@ test("the authenticated HTTP router preserves WebSocket upgrades through CORS an
     TAILOS_GITHUB_OAUTH_CLIENT_ID: "test-client",
     TAILOS_GITHUB_OAUTH_CLIENT_SECRET: "test-secret",
   };
-  const { DB, worker } = await createTestBindings(t, {
+  const { DB, worker } = await createWorkerdBindings(t, {
     script: bundle.outputFiles[0].text,
     bindings: values,
     durableObjects: {
@@ -102,7 +102,7 @@ test("real WebSocket resumes durable changes, supports ping, and revokes a delet
     external: ["cloudflare:workers"],
     write: false,
   });
-  const { DB, RUN_ARTIFACTS, worker } = await createTestBindings(t, {
+  const { DB, RUN_ARTIFACTS, worker } = await createWorkerdBindings(t, {
     script: bundle.outputFiles[0].text,
     durableObjects: {
       SESSION_STREAM: { className: "SessionStream", useSQLite: true },

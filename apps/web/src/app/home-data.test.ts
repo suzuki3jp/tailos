@@ -94,8 +94,8 @@ test("starts the profile and both protected lists before awaiting either and hyd
     expect(projects.getCurrentResult().data).toEqual([project]);
     expect(sessions.getCurrentResult().data?.pages[0]?.items).toEqual([]);
     expect(
-      client.getQueryData(projectSessionsQueryOptions("p1").queryKey),
-    ).toEqual([{ id: "s1" }]);
+      client.getQueryData(projectSessionsQueryOptions("p1").queryKey)?.pages,
+    ).toEqual([{ items: [{ id: "s1" }], nextCursor: null }]);
     await Promise.resolve();
     expect(http).toHaveBeenCalledTimes(4);
   } finally {

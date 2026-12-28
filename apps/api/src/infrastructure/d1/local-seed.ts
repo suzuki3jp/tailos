@@ -71,6 +71,47 @@ const conversations = [
     prompt: "Can you find out why the sample build failed?",
     status: "failed",
   },
+  // More than the sidebar first shows of a Project, so See more appears.
+  {
+    id: "3f0c2a4e-6d1b-4c8e-9a7f-2b5d8e1c4a60",
+    runId: "8a2e5c71-4b9d-4f3a-b6e8-1c7d9f2a5b34",
+    messageId: "d4b7e1a9-2c6f-4e8b-a3d5-9f1c7b2e6a48",
+    title: "Update the README",
+    prompt: "Can you refresh the setup steps in the README?",
+    status: "succeeded",
+  },
+  {
+    id: "7b9d1e3f-5a2c-4d6e-8f1a-3c5e7a9b1d72",
+    runId: "2c4e6a8b-1d3f-4a5c-9e7b-5f1a3c5e7b96",
+    messageId: "e6a8c2d4-9b1f-4c3e-b5a7-1d3f5b7d9e20",
+    title: "Add a lint rule",
+    prompt: "Add a lint rule that rejects unused exports.",
+    status: "succeeded",
+  },
+  {
+    id: "b5d7f9a1-3c5e-4f7a-9b1d-7e9f1b3d5f84",
+    runId: "6e8a1c3e-5b7d-4f9a-8c2e-9a1c3e5a7c18",
+    messageId: "f8c1e3a5-7d9b-4a2c-8e4f-3b5d7f9b1c62",
+    title: "Speed up the test suite",
+    prompt: "Which tests take the longest, and how can we speed them up?",
+    status: "succeeded",
+  },
+  {
+    id: "1d3f5b7d-9e1a-4c3e-b5f7-9b1d3f5b7d06",
+    runId: "a1c3e5a7-9c1e-4b3d-a5f7-1d3f5b7d9f40",
+    messageId: "2e4a6c8e-1f3b-4d5f-9a7c-5e7a9c1e3a84",
+    title: "Triage open issues",
+    prompt: "Group the open issues by area and suggest priorities.",
+    status: "succeeded",
+  },
+  {
+    id: "9f1b3d5f-7a9c-4e1a-8c3e-5a7c9e1a3c28",
+    runId: "4a6c8e1a-3c5e-4f7b-9d1f-7b9d1f3b5d62",
+    messageId: "5c7e9a1c-3e5a-4b7d-8f9b-1d3f5b7d9b06",
+    title: "Bump dependencies",
+    prompt: "Update the dependencies that have new minor versions.",
+    status: "succeeded",
+  },
 ] as const;
 
 export async function seedLocalDatabase(database: D1Database) {
@@ -97,6 +138,11 @@ export async function seedLocalDatabase(database: D1Database) {
   const now = Date.now();
   const createdAt = new Date(now);
   const completed = conversations[0];
+  // A minute apart, so the lists keep the order above.
+  const timed = conversations.map((conversation, index) => ({
+    ...conversation,
+    at: now - index * 60_000,
+  }));
   await db.batch([
     db.insert(users).values({
       id: ownerId,
@@ -135,37 +181,37 @@ export async function seedLocalDatabase(database: D1Database) {
       updatedBy: ownerId,
     }),
     db.insert(sessions).values(
-      conversations.map(({ id, title }) => ({
+      timed.map(({ id, title, at }) => ({
         id,
         title,
         titleGenerated: true,
         ownerId,
         projectId: sampleProject.id,
-        createdAt: now,
-        updatedAt: now,
+        createdAt: at,
+        updatedAt: at,
       })),
     ),
     db.insert(sessionMessages).values(
-      conversations.map(({ id, messageId, prompt }) => ({
+      timed.map(({ id, messageId, prompt, at }) => ({
         id: messageId,
         sessionId: id,
         seq: 1,
         authorKind: "user" as const,
         body: prompt,
-        createdAt: now,
+        createdAt: at,
       })),
     ),
     db.insert(runs).values(
-      conversations.map(({ id, runId, messageId, status }) => ({
+      timed.map(({ id, runId, messageId, status, at }) => ({
         id: runId,
         sessionId: id,
         startMessageId: messageId,
         status,
         executionContext,
         errorCode: status === "failed" ? "agent_failed" : null,
-        deadlineAt: now + 60_000,
-        createdAt: now,
-        finishedAt: now,
+        deadlineAt: at + 60_000,
+        createdAt: at,
+        finishedAt: at,
       })),
     ),
     db.insert(sessionMessages).values({

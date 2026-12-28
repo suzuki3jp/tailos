@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useId } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { IconPlus } from "@tabler/icons-react";
-import { projectSessionsQueryOptions } from "@/entities/session";
+import {
+  projectSessionsQueryOptions,
+  uniqueSessions,
+} from "@/entities/session";
 import {
   projectsQueryOptions,
   type SelectableProject,
@@ -12,7 +15,7 @@ import {
 import { requestErrorStatus } from "@/shared/api";
 import { cn } from "@/shared/lib/cn";
 import { newSessionPath } from "@/shared/lib/session-path";
-import { iconButtonVariants } from "@/shared/ui/design-systems";
+import { Button, iconButtonVariants } from "@/shared/ui/design-systems";
 import { SidebarRetry } from "./sidebar-retry";
 import { SidebarSessionList } from "./sidebar-session-list";
 
@@ -55,7 +58,7 @@ function SidebarProject({
   activeSessionId?: string;
 }) {
   const headingId = useId();
-  const query = useQuery(projectSessionsQueryOptions(project.id));
+  const query = useInfiniteQuery(projectSessionsQueryOptions(project.id));
   return (
     <section aria-labelledby={headingId} className="mt-6 flex flex-col gap-1.5">
       <div className="group/project flex items-center justify-between gap-2 px-6">
@@ -80,7 +83,7 @@ function SidebarProject({
       </div>
       {query.data && (
         <SidebarSessionList
-          sessions={query.data}
+          sessions={uniqueSessions(query.data.pages, Infinity)}
           activeSessionId={activeSessionId}
         />
       )}
@@ -88,8 +91,27 @@ function SidebarProject({
         <SidebarRetry
           message="Sessions could not be loaded."
           label={`Retry sessions in ${project.name}`}
-          query={query}
+          query={{
+            isFetching: query.isFetching,
+            // Keep the Sessions already shown and read only what failed.
+            refetch: query.isFetchNextPageError
+              ? query.fetchNextPage
+              : query.refetch,
+          }}
         />
+      )}
+      {query.hasNextPage && !query.isFetchNextPageError && (
+        <div className="px-6">
+          <Button
+            variant="ghost"
+            aria-label={`See more sessions in ${project.name}`}
+            isDisabled={query.isFetching}
+            onPress={() => void query.fetchNextPage()}
+            className="h-auto w-full justify-start rounded-sm border-0 py-1.5 pr-1.5 pl-3 text-caption font-normal text-muted-foreground"
+          >
+            See more
+          </Button>
+        </div>
       )}
     </section>
   );

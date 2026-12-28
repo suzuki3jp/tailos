@@ -11,6 +11,7 @@ import { runEngine } from "../model/agent-engine";
 import { useMarkSeen } from "../api/use-mark-seen";
 import { useSessionTimeline } from "../api/use-session-timeline";
 import { ActivityItem } from "./activity-item";
+import { MessageImages } from "./message-images";
 import { MessageJobContext } from "./message-job-context";
 import { MessageMarkdown } from "./message-markdown";
 
@@ -66,6 +67,7 @@ export function SessionDetail({ id }: { id: string }) {
                     : authorLabel[message.authorKind]}
                 </p>
                 <MessageMarkdown body={message.body} withinSection />
+                <MessageImages sessionId={id} images={message.images} />
                 <MessageJobContext context={message.jobContext} />
               </li>
             ))}

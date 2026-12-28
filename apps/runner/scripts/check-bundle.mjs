@@ -143,52 +143,65 @@ test(
     try {
       const bundle = join(directory, "image-mcp.cjs");
       await copyFile(new URL("dist/image-mcp.cjs", runnerRoot), bundle);
-      const messages = [
-        {
-          id: 1,
-          method: "initialize",
-          params: {
-            protocolVersion: "2025-06-18",
-            capabilities: {},
-            clientInfo: { name: "test", version: "0" },
+      const ask = async (flags, tool, args) => {
+        const messages = [
+          {
+            id: 1,
+            method: "initialize",
+            params: {
+              protocolVersion: "2025-06-18",
+              capabilities: {},
+              clientInfo: { name: "test", version: "0" },
+            },
           },
-        },
-        { method: "notifications/initialized" },
-        { id: 2, method: "tools/list" },
-        {
-          id: 3,
-          method: "tools/call",
-          params: { name: "publish_image", arguments: { path: "shot.png" } },
-        },
-      ];
-      const child = spawn(process.execPath, [bundle], {
-        cwd: directory,
-        env: { PATH: process.env.PATH },
-        stdio: ["pipe", "pipe", "inherit"],
+          { method: "notifications/initialized" },
+          { id: 2, method: "tools/list" },
+          {
+            id: 3,
+            method: "tools/call",
+            params: { name: tool, arguments: args },
+          },
+        ];
+        const child = spawn(process.execPath, [bundle, ...flags], {
+          cwd: directory,
+          env: { PATH: process.env.PATH },
+          stdio: ["pipe", "pipe", "inherit"],
+        });
+        const exited = once(child, "exit");
+        const answers = new Map();
+        for (const message of messages)
+          child.stdin.write(
+            `${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`,
+          );
+        for await (const line of createInterface({ input: child.stdout })) {
+          const { id, result } = JSON.parse(line);
+          answers.set(id, result);
+          // The Agent closing the connection ends the server.
+          if (answers.has(2) && answers.has(3)) child.stdin.end();
+        }
+        assert.equal((await exited)[0], 0);
+        // Codex shows its model no more than about this much of them.
+        const { instructions } = answers.get(1);
+        assert.ok(instructions.length <= 250);
+        assert.equal(answers.get(3).isError, true);
+        assert.match(answers.get(3).content[0].text, /absolute path/);
+        return {
+          instructions,
+          tools: answers.get(2).tools.map(({ name }) => name),
+        };
+      };
+      // A Turn with a repository publishes images for pull requests too.
+      const publishing = await ask(["--publish"], "publish_image", {
+        path: "shot.png",
       });
-      const exited = once(child, "exit");
-      const answers = new Map();
-      for (const message of messages)
-        child.stdin.write(
-          `${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`,
-        );
-      for await (const line of createInterface({ input: child.stdout })) {
-        const { id, result } = JSON.parse(line);
-        answers.set(id, result);
-        // The Agent closing the connection ends the server.
-        if (answers.has(2) && answers.has(3)) child.stdin.end();
-      }
-      assert.equal((await exited)[0], 0);
-      // Codex shows its model no more than about this much of them.
-      const { instructions } = answers.get(1);
-      assert.match(instructions, /pull requests/);
-      assert.ok(instructions.length <= 250);
-      assert.deepEqual(
-        answers.get(2).tools.map(({ name }) => name),
-        ["publish_image"],
-      );
-      assert.equal(answers.get(3).isError, true);
-      assert.match(answers.get(3).content[0].text, /absolute path/);
+      assert.match(publishing.instructions, /pull requests/);
+      assert.deepEqual(publishing.tools, ["attach_image", "publish_image"]);
+      const attaching = await ask([], "attach_image", {
+        path: "shot.png",
+        alt: "The page",
+      });
+      assert.match(attaching.instructions, /attach_image/);
+      assert.deepEqual(attaching.tools, ["attach_image"]);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

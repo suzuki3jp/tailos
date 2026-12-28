@@ -3,6 +3,7 @@ import { agentEngineLabels } from "@tailos/core/models";
 import type { TimelineSnapshot } from "@tailos/core/timeline";
 import type { ProjectSession } from "../api/queries";
 import { runEngine } from "../model/agent-engine";
+import { MessageImages } from "./message-images";
 import { MessageJobContext } from "./message-job-context";
 import { MessageMarkdown } from "./message-markdown";
 import { RunActivity } from "./run-activity";
@@ -82,6 +83,10 @@ export function SessionConversation({
                     />
                   )}
                   <MessageMarkdown body={message.body} bubble={!agent} />
+                  <MessageImages
+                    sessionId={detail.session.id}
+                    images={message.images}
+                  />
                   <MessageJobContext context={message.jobContext} />
                 </div>
               </li>

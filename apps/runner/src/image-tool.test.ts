@@ -2,8 +2,9 @@ import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { maxImageBytes } from "@tailos/core/images";
+import { createMcpHandler } from "@modelcontextprotocol/server";
 import { expect, test, vi, type TestContext } from "vitest";
-import { publishImage } from "@/image-tool.ts";
+import { attachImage, createImageMcp, publishImage } from "@/image-tool.ts";
 
 const url = `https://api.tailos.example/images/${"a".repeat(43)}`;
 
@@ -54,10 +55,99 @@ test("passes on what Tailos refused, and any other failure", async (t) => {
   // A success without a URL is not one.
   await expect(
     publishImage(path, answering(Response.json({}))),
-  ).rejects.toThrow("status 200");
+  ).rejects.toThrow("without a URL");
   await expect(
     publishImage(path, async () => {
       throw new Error("ENOTFOUND");
     }),
   ).rejects.toThrow("could not be reached");
+});
+
+test("attaches the file with its description to the reply", async (t) => {
+  const http = vi.fn<typeof fetch>(async () =>
+    Response.json({ id: crypto.randomUUID() }, { status: 201 }),
+  );
+  await attachImage(await image(t), "The settings page & menu", http);
+  const [address, init] = http.mock.calls[0]!;
+  expect(address).toBe(
+    "http://images.tailos.internal/session-images?alt=The+settings+page+%26+menu",
+  );
+  expect(init?.method).toBe("POST");
+  expect(await new Response(init?.body).text()).toBe("pixels");
+
+  await expect(
+    attachImage(await image(t), "x", async () =>
+      Response.json(
+        { error: "This Turn has already attached 10 images" },
+        { status: 429 },
+      ),
+    ),
+  ).rejects.toThrow("already attached 10 images");
+});
+
+/** Answers one JSON-RPC request, as the Agent's MCP client would send it. */
+async function ask(
+  server: () => ReturnType<typeof createImageMcp>,
+  method: string,
+  params: object = {},
+) {
+  const response = await createMcpHandler(server, {
+    legacy: "stateless",
+  }).fetch(
+    new Request("http://mcp.test/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        "MCP-Protocol-Version": "2025-11-25",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    }),
+  );
+  const body = await response.text();
+  const data = body.startsWith("event:")
+    ? body
+        .split("\n")
+        .find((line) => line.startsWith("data: "))!
+        .slice(6)
+    : body;
+  return JSON.parse(data).result;
+}
+
+test("only a Turn with a repository publishes", async () => {
+  const names = async (publish: boolean) => {
+    const { tools } = await ask(
+      () => createImageMcp({ publish }),
+      "tools/list",
+    );
+    return tools.map(({ name }: { name: string }) => name);
+  };
+  expect(await names(false)).toEqual(["attach_image"]);
+  expect(await names(true)).toEqual(["attach_image", "publish_image"]);
+});
+
+test("tells the Agent what became of an attachment", async () => {
+  const attach = vi.fn<typeof attachImage>(async () => {});
+  const call = (args: object) =>
+    ask(() => createImageMcp({ attachImage: attach }), "tools/call", {
+      name: "attach_image",
+      arguments: args,
+    });
+  expect(await call({ path: "/shot.png", alt: "  The page " })).toMatchObject({
+    content: [
+      { type: "text", text: expect.stringContaining("below your reply") },
+    ],
+  });
+  expect(attach).toHaveBeenCalledExactlyOnceWith("/shot.png", "The page");
+  // A description is required.
+  expect(await call({ path: "/shot.png", alt: " " })).toMatchObject({
+    isError: true,
+  });
+  expect(attach).toHaveBeenCalledOnce();
+  attach.mockRejectedValueOnce(new Error("private detail"));
+  const failed = await call({ path: "/shot.png", alt: "x" });
+  expect(failed).toMatchObject({
+    isError: true,
+    content: [{ text: "The image could not be attached." }],
+  });
 });

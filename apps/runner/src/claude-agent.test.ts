@@ -187,9 +187,10 @@ test("runs an implementation turn inside the workspace with only the Run's crede
     type: "http",
     url: "http://mcp.tailos.internal/mcp",
   });
+  // With a repository, it publishes images for pull requests too.
   expect(options.mcpServers?.tailos_images).toEqual({
     command: process.execPath,
-    args: ["/app/image-mcp.cjs"],
+    args: ["/app/image-mcp.cjs", "--publish"],
   });
   // Nothing of the Runner's own environment leaks in.
   expect(
@@ -344,14 +345,20 @@ test("returns plain text when the job has no repository", async () => {
   ).resolves.toEqual({ reply: "Hello" });
   expect(calls[0]!.options.outputFormat).toBeUndefined();
   expect(calls[0]!.options.tools).toEqual(["Read", "Glob", "Grep", "Skill"]);
-  // The browser and Tailos data are there without a repository too.
+  // The browser, Tailos data and images are there without a repository too.
   expect(Object.keys(calls[0]!.options.mcpServers!)).toEqual([
     "playwright",
     "tailos_inspect",
+    "tailos_images",
   ]);
   expect(calls[0]!.options.allowedTools).toContain("mcp__playwright__*");
-  // Images are for pull requests and issues.
-  expect(calls[0]!.options.allowedTools).not.toContain("mcp__tailos_images__*");
+  expect(calls[0]!.options.allowedTools).toContain("mcp__tailos_images__*");
+  // Images attach to the reply; publishing them is for pull requests and
+  // issues, which need a repository.
+  expect(calls[0]!.options.mcpServers!.tailos_images).toEqual({
+    command: process.execPath,
+    args: ["/app/image-mcp.cjs"],
+  });
 });
 
 test("asks the same session to shorten an oversized answer without tools", async (t) => {

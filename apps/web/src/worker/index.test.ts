@@ -80,8 +80,10 @@ test("protects HTML documents and gives vinext the same fresh nonce as the brows
   );
 
   expect(directives.get("default-src")).toEqual(["'none'"]);
+  // Images attached to replies come from the API.
   expect(directives.get("img-src")).toEqual([
     "'self'",
+    "https://tailos.app",
     "https://avatars.githubusercontent.com",
   ]);
   expect(directives.get("script-src")).toEqual([

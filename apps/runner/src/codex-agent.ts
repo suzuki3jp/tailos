@@ -130,6 +130,7 @@ const launchCodex: LaunchCodex = (
     : // A Turn without a repository has the browser too.
       { TAILOS_BROWSER_CDP_URL: browserCdpUrl };
   const browser = browserMcpServer(browserOutput);
+  const images = imageMcpServer(!!environment);
   return spawn(
     "codex",
     [
@@ -160,17 +161,14 @@ const launchCodex: LaunchCodex = (
       `mcp_servers.${inspectionServerName}.url=${JSON.stringify(inspectionMcpServer.url)}`,
       "-c",
       `mcp_servers.${inspectionServerName}.default_tools_approval_mode="approve"`,
-      // Images are for pull requests and issues, so only with a repository.
-      ...(environment
-        ? [
-            "-c",
-            `mcp_servers.${imageServerName}.command=${JSON.stringify(imageMcpServer.command)}`,
-            "-c",
-            `mcp_servers.${imageServerName}.args=${JSON.stringify(imageMcpServer.args)}`,
-            "-c",
-            `mcp_servers.${imageServerName}.default_tools_approval_mode="approve"`,
-          ]
-        : []),
+      // Every Turn attaches images to its reply; only one with a repository
+      // publishes them for pull requests and issues.
+      "-c",
+      `mcp_servers.${imageServerName}.command=${JSON.stringify(images.command)}`,
+      "-c",
+      `mcp_servers.${imageServerName}.args=${JSON.stringify(images.args)}`,
+      "-c",
+      `mcp_servers.${imageServerName}.default_tools_approval_mode="approve"`,
     ],
     {
       cwd: directory,

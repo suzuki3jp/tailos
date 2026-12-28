@@ -63,6 +63,13 @@ const startInput = v.strictObject({
 
 const routineId = v.pipe(v.string(), v.uuid());
 
+/** An image attached to a reply, as its owner sees it. */
+export type SessionImage = {
+  body: BodyInit;
+  contentType: string;
+  size?: number;
+};
+
 /** What a send answers when the owner has not connected the provider. */
 const notConnected = {
   codex: "codex_not_connected",
@@ -76,6 +83,12 @@ export function createSessionRoutes<
     SessionListStore & {
       markSeen(id: string, ownerId: string, updatedAt: number): Promise<void>;
       projectName(id: string, ownerId: string): Promise<string | null>;
+      /** An image attached to a reply in a Session the owner has, or null. */
+      image?(
+        ownerId: string,
+        sessionId: string,
+        imageId: string,
+      ): Promise<SessionImage | null>;
     },
   operatorAuth: ReturnType<typeof createOperatorAuth>,
   start?: {
@@ -152,6 +165,20 @@ export function createSessionRoutes<
           ? null
           : await sessions.projectName(projectId, owner);
       return c.json({ ...detail, projectName });
+    })
+    .get("/:id/images/:imageId", async (c) => {
+      const image = await store(c.env).image?.(
+        c.var.operatorUserId,
+        c.req.param("id"),
+        c.req.param("imageId"),
+      );
+      if (!image) return c.json({ error: "not_found" as const }, 404);
+      return c.body(image.body as ReadableStream, 200, {
+        "Content-Type": image.contentType,
+        ...(image.size !== undefined && { "Content-Length": `${image.size}` }),
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+      });
     });
 
   const projectSessionRoutes = new Hono<OperatorEnv>()

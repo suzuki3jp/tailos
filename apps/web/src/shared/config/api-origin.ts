@@ -1,5 +1,8 @@
 import { directBrowserApiPath, webBrowserApiPath } from "@tailos/core/auth";
 
+/** The Worker names the page being rendered here, which layouts cannot read. */
+export const requestPathHeader = "X-Tailos-Request-Path";
+
 const previewOrigin = import.meta.env.VITE_TAILOS_PREVIEW_ORIGIN;
 export const isPreview = Boolean(previewOrigin);
 export const usesWebApiProxy =

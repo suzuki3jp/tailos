@@ -1,10 +1,2 @@
-import { AccountPage } from "@/_pages/account";
-
-export default async function LoginPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ error?: string | string[] }>;
-}) {
-  const { error } = await searchParams;
-  return <AccountPage error={error} />;
-}
+/** Kept for the account actions until the sidebar's account menu has them. */
+export { AccountPage as default } from "@/_pages/account";

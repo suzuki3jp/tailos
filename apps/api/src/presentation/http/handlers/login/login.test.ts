@@ -69,8 +69,8 @@ async function exerciseGitHubLogin(viaWeb: boolean, t: TestContext) {
       .join("; ");
   const request = (path: string, init?: RequestInit) =>
     router.request(origin + base + path, init, env);
-  const start = async () => {
-    const response = await request("/auth/login", {
+  const start = async (query = "") => {
+    const response = await request(`/auth/login${query}`, {
       method: "POST",
       headers: { Origin: webOrigin },
     });
@@ -128,7 +128,7 @@ async function exerciseGitHubLogin(viaWeb: boolean, t: TestContext) {
 
   const login = await start();
   const granted = await finish(login);
-  expect(granted.headers.get("Location")).toBe(webOrigin + "/login");
+  expect(granted.headers.get("Location")).toBe(webOrigin + "/sign-in");
   expect(granted.headers.get("Cache-Control")).toBe("private, no-store");
   const sessionCookie = cookieHeader(granted);
   const account = await request("/account", {
@@ -182,7 +182,25 @@ async function exerciseGitHubLogin(viaWeb: boolean, t: TestContext) {
     access_token: null,
     refresh_token: null,
   });
-  expect((await finish(login)).headers.get("Location") ?? "").toMatch(/error=/);
+  expect((await finish(login)).headers.get("Location") ?? "").toMatch(
+    /\/sign-in\?error=/,
+  );
+
+  // The path to return to survives both a finished and a cancelled login.
+  const returnTo = "/diagnostics?runId=a&x=//evil.example";
+  const query = `?${new URLSearchParams({ returnTo })}`;
+  const returned = await finish(await start(query));
+  expect(returned.headers.get("Location")).toBe(`${webOrigin}/sign-in${query}`);
+  const { state, cookie } = await start(query);
+  const cancelled = await router.request(
+    `${callback}?${new URLSearchParams({ state, error: "access_denied" })}`,
+    { headers: { Cookie: cookie } },
+    env,
+  );
+  const failure = new URL(cancelled.headers.get("Location") ?? "");
+  expect(failure.origin + failure.pathname).toBe(`${webOrigin}/sign-in`);
+  expect(failure.searchParams.get("returnTo")).toBe(returnTo);
+  expect(failure.searchParams.get("error")).toBe("access_denied");
 
   expect(
     (
@@ -197,7 +215,7 @@ async function exerciseGitHubLogin(viaWeb: boolean, t: TestContext) {
     headers: { Origin: webOrigin, Cookie: sessionCookie },
   });
   expect(logout.status).toBe(303);
-  expect(logout.headers.get("Location")).toBe(webOrigin + "/login");
+  expect(logout.headers.get("Location")).toBe(webOrigin + "/sign-in");
   expect(logout.headers.get("Cache-Control")).toBe("private, no-store");
   expect(
     await auth.api.getSession({

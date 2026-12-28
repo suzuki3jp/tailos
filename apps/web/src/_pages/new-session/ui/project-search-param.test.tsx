@@ -11,6 +11,7 @@ import {
 import { ProjectSearchParam } from "./project-search-param";
 import { ProjectStatus } from "./project-status";
 
+vi.mock("next/navigation", () => ({}));
 vi.mock("next/link", () => ({
   default: (props: ComponentProps<"a">) => createElement("a", props),
 }));

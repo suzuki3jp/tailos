@@ -99,7 +99,7 @@ test("uses the Web origin for GitHub OAuth and accepts only the authorized proxy
       new URLSearchParams({ state, code: "test-code" }),
     { headers: { ...proxy, Cookie: cookies(login) } },
   );
-  expect(callback.headers.get("Location")).toBe(web + "/login");
+  expect(callback.headers.get("Location")).toBe(web + "/sign-in");
   expect(callback.headers.getSetCookie()).toEqual(
     expect.arrayContaining([
       expect.stringMatching(/^__Host-tailos-preview\.session_token=.+HttpOnly/),

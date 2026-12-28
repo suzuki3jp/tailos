@@ -1,6 +1,11 @@
 import { loginSessionCookieName, webBrowserApiPath } from "@tailos/core/auth";
 import handler from "vinext/server/fetch-handler";
-import { apiOrigin, isPreview, usesWebApiProxy } from "@/shared/config";
+import {
+  apiOrigin,
+  isPreview,
+  requestPathHeader,
+  usesWebApiProxy,
+} from "@/shared/config";
 import {
   fetchBrowserApi,
   type BrowserApiBindings,
@@ -11,7 +16,8 @@ const legacyCookieName = `__Secure-${loginSessionCookieName}`;
 
 export default {
   async fetch(request: Request, env, ctx) {
-    const { origin, pathname, hostname } = new URL(request.url);
+    const url = new URL(request.url);
+    const { origin, pathname, hostname } = url;
     const isApiRequest =
       usesWebApiProxy &&
       (pathname === webBrowserApiPath ||
@@ -75,6 +81,9 @@ export default {
     // vinext reads the request CSP to tag its streamed inline scripts.
     const securedRequest = new Request(request);
     securedRequest.headers.set("Content-Security-Policy", csp);
+    // Client navigations add vinext's cache-busting parameter to the page's own.
+    url.searchParams.delete("_rsc");
+    securedRequest.headers.set(requestPathHeader, pathname + url.search);
     const response: Response = await handler.fetch(securedRequest, env, ctx);
     if (!response.headers.get("Content-Type")?.startsWith("text/html")) {
       return response;

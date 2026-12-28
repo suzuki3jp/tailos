@@ -6,6 +6,7 @@ import {
   directBrowserApiPath,
   loginSessionCookieName,
   previewLoginCookiePrefix,
+  signInPath,
   webBrowserApiPath,
   webLoginCookiePrefix,
 } from "@tailos/core/auth";
@@ -23,7 +24,6 @@ import type { Bindings } from "@/bindings.ts";
 import { createHmac } from "node:crypto";
 
 const providerId = "github";
-const loginPath = "/login";
 
 export function createLoginAuth(env: Bindings) {
   const viaWeb = env.TAILOS_BROWSER_API_VIA_WEB === "true";
@@ -96,7 +96,7 @@ export function createLoginAuth(env: Bindings) {
         },
       },
     },
-    onAPIError: { errorURL: new URL(loginPath, webOrigin).href },
+    onAPIError: { errorURL: new URL(signInPath, webOrigin).href },
   });
 }
 

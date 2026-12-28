@@ -4,11 +4,11 @@
 
 - `apps/web`: Vinext / React / TanStack Query / Tailwind CSS / Cloudflare Worker。
 - `src/app`: `page.tsx`、layout、Provider、全体 CSS、health handler。画面の組み立てとルートパラメーターの解決を担当。
-- `src/_pages`: `account`、`connect`、`mcp-keys`、`session-detail`、`diagnostics`。各 slice の公開入口は `index.ts`、画面本体は `ui/`、取得・mutation・query key は `api/`。
+- `src/_pages`: `sign-in`、`account`、`connect`、`mcp-keys`、`session-detail`、`diagnostics`。各 slice の公開入口は `index.ts`、画面本体は `ui/`、取得・mutation・query key は `api/`。
 - `src/shared/api`: `@tailos/api/browser` を type-only import する Hono Client。Cookie の credentials を保持。
 - `src/shared/config`: 公開可能な API origin。Worker と client の双方から利用。
-- `src/widgets/request-state`: ログイン誘導を含む、保護された画面の共通の失敗表示。401 はここで扱い、その他の失敗は Shared の表示を使う。
-- `src/shared/ui/request-state`: 業務に依存しない404・再試行表示。401 をログアウト状態に変換する account slice はこれを直接使う。
+- `src/widgets/request-state`: 保護された画面の共通の失敗表示。401 では `/sign-in` へ移動し、その他の失敗は Shared の表示を使う。
+- `src/shared/ui/request-state`: 業務に依存しない404・再試行表示。
 - `src/worker`: CSP などを付ける既存 Worker とテスト。Wrangler の `main` は既存配置のまま。
 
 全ソースを `apps/web/src` 内に置き、独立した `_app` は作らない。Features / Entities は実際の再利用が生まれたときに追加し、空ディレクトリを作らない。

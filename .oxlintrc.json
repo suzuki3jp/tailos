@@ -10,7 +10,8 @@
     "unicorn/no-empty-file": "off",
     "tailos/api-layers": "error",
     "tailos-web/boundaries": "error",
-    "tailos-style/no-nested-ternary": "error"
+    "tailos-style/no-nested-ternary": "error",
+    "tailos-tests/test-size": "error"
   },
   "ignorePatterns": [
     "**/node_modules/**",
@@ -23,6 +24,7 @@
   "jsPlugins": [
     "./lint/api-layers.mjs",
     "./lint/web-boundaries.mjs",
-    "./lint/no-nested-ternary.mjs"
+    "./lint/no-nested-ternary.mjs",
+    "./lint/test-size.mjs"
   ]
 }

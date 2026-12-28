@@ -2,7 +2,7 @@
 schema: 1
 id: PDR-20261126-session-message-markdown
 key: web.session.message-markdown
-status: accepted
+status: superseded
 date: "2026-11-26"
 areas: [web, sessions, design-system]
 keywords: [Session, Markdown, CommonMark, GFM, メッセージ本文, 見出し, 箇条書き, コードブロック]

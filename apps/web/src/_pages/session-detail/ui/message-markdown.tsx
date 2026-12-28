@@ -1,9 +1,20 @@
+/// <reference types="remark-parse" />
+import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
+import { gfmTable } from "micromark-extension-gfm-table";
 import Link from "next/link";
 import { memo } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
+import type { Processor } from "unified";
 import { MessageCodeBlock } from "./message-code-block";
 import styles from "./message-markdown.module.css";
+
+// Enables GFM tables without the other GFM syntax that remark-gfm would add.
+function remarkTable(this: Processor) {
+  const data = this.data();
+  (data.micromarkExtensions ??= []).push(gfmTable());
+  (data.fromMarkdownExtensions ??= []).push(gfmTableFromMarkdown());
+}
 
 function httpUrl(url: string) {
   if (/^https?:\/\//i.test(url) && URL.canParse(url)) return url;
@@ -59,6 +70,11 @@ const conversationComponents: Components = {
     ),
   img: ({ alt }) => alt ?? "",
   ul: ({ children }) => <ul role="list">{children}</ul>,
+  table: ({ children }) => (
+    <div className={styles.table}>
+      <table>{children}</table>
+    </div>
+  ),
   pre,
 };
 
@@ -83,7 +99,7 @@ export const MessageMarkdown = memo(function MessageMarkdown({
     <div className={styles.markdown} data-bubble={bubble || undefined}>
       <Markdown
         components={withinSection ? sectionComponents : conversationComponents}
-        remarkPlugins={[remarkBreaks]}
+        remarkPlugins={[remarkTable, remarkBreaks]}
         urlTransform={httpUrl}
       >
         {body}

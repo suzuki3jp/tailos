@@ -74,6 +74,37 @@ test("keeps same-origin links in the current tab", () => {
   );
 });
 
+test("renders GFM tables with column alignment inside a scroll container", () => {
+  const body = [
+    "| Check | Result | Time |",
+    "| :--- | :---: | ---: |",
+    "| `pnpm test` | **pass** | 12s |",
+    "| lint \\| fmt | fail |",
+  ].join("\n");
+  const html = renderToStaticMarkup(<MessageMarkdown body={body} />);
+
+  expect(html).toMatch(/<div class="[^"]*"><table><thead><tr>/);
+  expect(html).toContain(
+    '<th style="text-align:left">Check</th><th style="text-align:center">Result</th><th style="text-align:right">Time</th>',
+  );
+  expect(html).toContain(
+    '<td style="text-align:left"><code>pnpm test</code></td><td style="text-align:center"><strong>pass</strong></td>',
+  );
+  expect(html).toContain(
+    '<td style="text-align:left">lint | fmt</td><td style="text-align:center">fail</td><td style="text-align:right"></td>',
+  );
+});
+
+test("keeps other GFM syntax as plain text", () => {
+  const html = renderToStaticMarkup(
+    <MessageMarkdown body="~~old~~ https://example.com" />,
+  );
+
+  expect(html).toMatch(
+    /^<div class="[^"]*"><p>~~old~~ https:\/\/example\.com<\/p><\/div>$/,
+  );
+});
+
 test("renders fenced code as readable text before loading a grammar", () => {
   const body = [
     "```ts",

@@ -85,7 +85,7 @@ The first implementation streams message and tool lifecycle events. Command outp
 
 ## Session messages
 
-Saved message bodies render Markdown with compact 18px semibold headings, 16px text and square unordered-list markers. The first list level uses solid squares and nested levels use outlined squares. Links are underlined with the `link` token on the page and the text color inside a message bubble. Inline code uses a muted monospace treatment. Code blocks can scroll horizontally within the message and use Shiki when the fence names a supported language. [Session Markdown decision](../pdr/records/PDR-20261126-session-message-markdown.md)
+Saved message bodies render Markdown with compact 18px semibold headings, 16px text and square unordered-list markers. The first list level uses solid squares and nested levels use outlined squares. Links are underlined with the `link` token on the page and the text color inside a message bubble. Inline code uses a muted monospace treatment. Code blocks can scroll horizontally within the message and use Shiki when the fence names a supported language. GFM tables use `border` cell rules and a `muted` header row, follow the column alignment, and scroll horizontally within the message when wider than it. [Session Markdown decision](../pdr/records/PDR-20261228-session-message-markdown-table.md)
 
 ## Assets
 

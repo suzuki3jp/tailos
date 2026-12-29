@@ -21,7 +21,13 @@ import {
   type RunnerJob,
 } from "@tailos/core/runner";
 import * as v from "valibot";
-import type { Bindings, ModelAccess, RunnerControl } from "@/bindings.ts";
+import type {
+  Bindings,
+  ImageAdmission,
+  ImageUse,
+  ModelAccess,
+  RunnerControl,
+} from "@/bindings.ts";
 import { advanceRun } from "@/infrastructure/d1/run-execution.ts";
 import {
   type RunnerDriver,
@@ -60,10 +66,14 @@ import {
   devServerPort,
   devServerPorts,
 } from "@tailos/core/browser";
+import { imageHost, maxSessionImages } from "@tailos/core/images";
 import { inspectionHost } from "@tailos/core/inspection";
 
 /** The Session whose owner's data the Turn's Agent reads. */
 export type InspectionMcpProps = { sessionId: string };
+
+/** The Session whose Agent publishes or attaches an image. */
+export type ImageUploadProps = { sessionId: string };
 
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 250));
 
@@ -96,6 +106,7 @@ type RunnerExports = {
   BrowserRunEgress(options: { props: BrowserRunProps }): Fetcher;
   DevServerIngress(options: { props: BrowserRunProps }): Fetcher;
   InspectionMcpEgress(options: { props: InspectionMcpProps }): Fetcher;
+  ImageUploadEgress(options: { props: ImageUploadProps }): Fetcher;
 };
 
 /**
@@ -182,6 +193,17 @@ const pushedBranchesStorage = "pushedBranches";
 /** The most branches one Run records. */
 export const maxPushedBranches = 20;
 
+/** How many images the current Run published. */
+const publishedImagesStorage = "publishedImages";
+/** The most images one Run publishes, to stop an Agent that keeps sending. */
+export const maxPublishedImages = 20;
+/** How many images the current Run attached to its reply. */
+const sessionImagesStorage = "sessionImages";
+const imageCounts = {
+  public: { storage: publishedImagesStorage, max: maxPublishedImages },
+  session: { storage: sessionImagesStorage, max: maxSessionImages },
+} satisfies Record<ImageUse, unknown>;
+
 /** Runs of this Session that wait for the current one to finish. */
 const queuedRuns = "queuedRuns";
 /**
@@ -198,6 +220,8 @@ const runStorage = [
   agentEgressClosed,
   continuityRunStorage,
   pushedBranchesStorage,
+  publishedImagesStorage,
+  sessionImagesStorage,
 ] as const;
 const runnerHeaders = (key: string | undefined) =>
   key ? { Authorization: `Bearer ${key}` } : undefined;
@@ -583,6 +607,12 @@ export class RunnerContainer
           host,
           exports.GitHubEgress(props),
         );
+    // Every Turn attaches images to its reply; only one with a repository
+    // publishes them, which the admission checks.
+    await container.interceptOutboundHttp(
+      imageHost,
+      exports.ImageUploadEgress(props),
+    );
     // Both providers' hosts: the egress Worker adds credentials only for the
     // provider of the Run that is current then.
     for (const host of modelEgressHosts)
@@ -744,6 +774,28 @@ export class RunnerContainer
       // Without an answer, nothing says that the Agent still works.
     }
     return false;
+  }
+
+  async admitImage(use: ImageUse = "public"): Promise<ImageAdmission> {
+    const runId = await this.ctx.storage.get<string>("runId");
+    if (!runId || !(await this.agentWorking())) return { state: "closed" };
+    const count = imageCounts[use];
+    return this.ctx.storage.transaction(async (storage) => {
+      // The Turn may have ended while the Runner was asked.
+      if (
+        (await storage.get<string>("runId")) !== runId ||
+        (await storage.get<boolean>(agentEgressClosed))
+      )
+        return { state: "closed" };
+      // Published images are for pull requests and issues, which need
+      // GitHub: a Turn without a repository has no use for them.
+      if (use === "public" && !(await storage.get("repositoryGrant")))
+        return { state: "closed" };
+      const admitted = (await storage.get<number>(count.storage)) ?? 0;
+      if (admitted >= count.max) return { state: "limit" };
+      await storage.put(count.storage, admitted + 1);
+      return { state: "admitted", runId, seq: admitted + 1 };
+    });
   }
 
   /** The Run's GitHub token, for the egress Worker that adds it to requests. */

@@ -31,19 +31,6 @@ export const replyText = v.pipe(
 );
 
 const positiveId = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
-const sha256 = v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/));
-export async function githubIssueDigest(issue: {
-  title: string;
-  body: string | null;
-}) {
-  const bytes = new TextEncoder().encode(
-    JSON.stringify([issue.title, issue.body ?? ""]),
-  );
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-}
 const repositoryName = v.pipe(
   v.string(),
   v.regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
@@ -64,10 +51,7 @@ export const pullRequestTriggerTypes = [
   "github.pr-comment-deleted",
 ] as const;
 
-const issueTrigger = {
-  issueNumber: positiveId,
-  issueContentHash: v.optional(sha256),
-};
+const issueTrigger = { issueNumber: positiveId };
 /** What started a Run. Each kind carries only the values it needs. */
 export const RunTrigger = v.variant("kind", [
   v.strictObject({
@@ -107,20 +91,25 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 // Stored Runs and planning inputs predate `trigger` and kept the issue values
 // inside `repository`. Some also carry the removed per-Project network
 // setting, or the removed execution mode: every Turn now runs with the same
-// permissions. Read them in the current shape without rewriting rows.
+// permissions. Issue triggers also held a hash of the issue's content, which
+// is no longer compared. Read them in the current shape without rewriting rows.
 function upgradeStoredContext(input: unknown) {
   if (!isRecord(input)) return input;
   const { mode, ...context } = input;
   if (!isRecord(context.repository)) return context;
-  const { agentNetworkAccess: _removed, ...current } = context.repository;
+  const {
+    agentNetworkAccess: _network,
+    issueContentHash: _hash,
+    ...current
+  } = context.repository;
+  if (isRecord(context.trigger)) {
+    const { issueContentHash: _triggerHash, ...trigger } = context.trigger;
+    return { ...context, repository: current, trigger };
+  }
   if (context.trigger !== undefined || current.issueNumber === undefined)
     return { ...context, repository: current };
-  const { issueNumber, issueContentHash, triggerLabel, ...repository } =
-    current;
-  const issue = {
-    issueNumber,
-    ...(issueContentHash !== undefined && { issueContentHash }),
-  };
+  const { issueNumber, triggerLabel, ...repository } = current;
+  const issue = { issueNumber };
   return {
     ...context,
     repository,
@@ -205,11 +194,7 @@ export function githubJobContext(context: ExecutionContext) {
     };
   const issue = triggerIssue(context.trigger);
   if (!issue) return undefined;
-  return {
-    kind: "issue" as const,
-    number: issue.issueNumber,
-    ...(issue.issueContentHash && { contentHash: issue.issueContentHash }),
-  };
+  return { kind: "issue" as const, number: issue.issueNumber };
 }
 
 const job = {
@@ -239,7 +224,6 @@ const repositoryJob = {
     v.strictObject({
       kind: v.picklist(["issue", "pull_request"]),
       number: positiveId,
-      contentHash: v.optional(sha256),
     }),
   ),
   checkout: v.optional(

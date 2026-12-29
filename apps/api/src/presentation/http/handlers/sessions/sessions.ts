@@ -63,17 +63,32 @@ const startInput = v.strictObject({
 
 const routineId = v.pipe(v.string(), v.uuid());
 
+/** An image attached to a reply, as its owner sees it. */
+export type SessionImage = {
+  body: BodyInit;
+  contentType: string;
+  size?: number;
+};
+
 /** What a send answers when the owner has not connected the provider. */
 const notConnected = {
   codex: "codex_not_connected",
   claude: "claude_not_connected",
 } as const;
 
-export function createSessionRoutes<Detail>(
+export function createSessionRoutes<
+  Detail extends { session: { projectId: string | null } },
+>(
   store: (env: Bindings) => SessionStore<Detail> &
     SessionListStore & {
       markSeen(id: string, ownerId: string, updatedAt: number): Promise<void>;
       projectName(id: string, ownerId: string): Promise<string | null>;
+      /** An image attached to a reply in a Session the owner has, or null. */
+      image?(
+        ownerId: string,
+        sessionId: string,
+        imageId: string,
+      ): Promise<SessionImage | null>;
     },
   operatorAuth: ReturnType<typeof createOperatorAuth>,
   start?: {
@@ -140,13 +155,30 @@ export function createSessionRoutes<Detail>(
       },
     )
     .get("/:id", async (c) => {
-      const detail = await store(c.env).read(
-        c.req.param("id"),
+      const owner = c.var.operatorUserId;
+      const sessions = store(c.env);
+      const detail = await sessions.read(c.req.param("id"), owner);
+      if (!detail) return c.json({ error: "not_found" as const }, 404);
+      const { projectId } = detail.session;
+      const projectName =
+        projectId === null
+          ? null
+          : await sessions.projectName(projectId, owner);
+      return c.json({ ...detail, projectName });
+    })
+    .get("/:id/images/:imageId", async (c) => {
+      const image = await store(c.env).image?.(
         c.var.operatorUserId,
+        c.req.param("id"),
+        c.req.param("imageId"),
       );
-      return detail
-        ? c.json(detail)
-        : c.json({ error: "not_found" as const }, 404);
+      if (!image) return c.json({ error: "not_found" as const }, 404);
+      return c.body(image.body as ReadableStream, 200, {
+        "Content-Type": image.contentType,
+        ...(image.size !== undefined && { "Content-Length": `${image.size}` }),
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+      });
     });
 
   const projectSessionRoutes = new Hono<OperatorEnv>()

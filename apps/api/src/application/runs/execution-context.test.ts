@@ -32,7 +32,6 @@ test("stored contexts from before triggers are read as the matching issue trigge
     trigger: {
       kind: "github.issue-label",
       issueNumber: 8,
-      issueContentHash: hash,
       label: "build",
     },
   });
@@ -47,6 +46,17 @@ test("stored contexts from before triggers are read as the matching issue trigge
     repository,
     trigger: { kind: "github.issue-comment", issueNumber: 8 },
   });
+});
+
+test("stored contexts drop the hash of the issue's content", () => {
+  const trigger = { kind: "github.issue-comment", issueNumber: 8 };
+  expect(
+    v.parse(ExecutionContext, {
+      ...base,
+      repository,
+      trigger: { ...trigger, issueContentHash: hash },
+    }),
+  ).toEqual({ ...base, repository, trigger });
 });
 
 test("stored contexts drop the removed execution mode", () => {

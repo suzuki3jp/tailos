@@ -24,4 +24,4 @@ decided_by: suzuki3jp
 
 ## 範囲と例外
 
-[セッションメッセージの Markdown 表示](PDR-20261126-session-message-markdown.md)が対象とする、保存済みメッセージ本文のリストに適用する。
+[セッションメッセージの Markdown 表示](PDR-20261228-session-message-markdown-table.md)が対象とする、保存済みメッセージ本文のリストに適用する。

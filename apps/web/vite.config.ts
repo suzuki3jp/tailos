@@ -13,7 +13,9 @@ export default defineConfig(({ command }) => ({
       images: { optimizer: imagesOptimizer() },
       nextConfig: {
         images: {
-          localPatterns: [{ pathname: "/tailos-wordmark.png", search: "" }],
+          localPatterns: [
+            { pathname: "/assets/design-system/tailos-symbol.png", search: "" },
+          ],
         },
       },
     }),

@@ -70,7 +70,7 @@ mise exec -- pnpm --filter @tailos/api run dev --port 8787
 mise exec -- pnpm --filter @tailos/web run dev
 ```
 
-`http://localhost:3000/login` を開き、GitHub でログインする。本番のユーザー・Session・Project はローカル D1 には含まれないため、新規 DB の一覧 API は空の結果を返す。
+`http://localhost:3000/sign-in` を開き、GitHub でログインする。本番のユーザー・Session・Project はローカル D1 には含まれないため、新規 DB の一覧 API は空の結果を返す。
 
 API のポートを変える場合は、起動時の `--port`、API の `TAILOS_PUBLIC_ORIGIN`、Web の `VITE_API_ORIGIN`、OAuth App のコールバック URL を揃える。Web のポートを変える場合も `TAILOS_WEB_ORIGIN` を揃える。設定変更後は API と Web を再起動する。
 

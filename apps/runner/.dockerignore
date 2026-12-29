@@ -2,5 +2,6 @@
 !dist/
 !dist/runner.cjs
 !dist/browser-mcp.cjs
+!dist/image-mcp.cjs
 !Dockerfile
 !entrypoint.sh

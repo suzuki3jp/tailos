@@ -33,7 +33,7 @@ PR のコードや依存関係をローカルで実行する前に、[セキュ�
 
 変更に関係する資料だけを読む。
 
-- [テスト](references/testing.md) — テストの必要性、境界値や異常系、失敗時の診断しやすさ。
+- [テスト](../testing/SKILL.md) — テストの必要性とサイズ、別プロセスを使う理由、境界値や異常系、失敗時の診断しやすさ。
 - [TypeScript](references/typescript.md) — 厳密な型、型アサーション、外部データの検証、共有契約。
 - [JSX](references/jsx.md) — コンポーネントの責務、Hono JSX での画面と認証処理の境界。
 - [ディレクトリ構成](references/directory-structure.md) — API、Runner、共有パッケージの責務と依存方向。

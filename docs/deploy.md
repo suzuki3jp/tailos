@@ -108,6 +108,16 @@ SELECT count(*) AS unassigned FROM projects WHERE owner_id IS NULL;
 
 `api.tailos.app` の GitHub Webhook と Remote MCP はそれぞれの認証を使う。本番の Web Worker と API Worker の `workers.dev` と Preview URL は無効にする。Issue 通知の画像は公開リポジトリの固定コミットを参照する。
 
+### 公開した画像を消す
+
+Agent が PR に載せた画像は、`https://api.tailos.app/images/<ID>` で認証なしに公開され、自動では消えない（[PR の画像の判断](pdr/records/PDR-20261227-pr-images-public-url.md)）。見せてはいけない画像は、R2 の `tailos-run-artifacts` から `images/v1/<ID>` を消す。送り元の Project・Session・Run は、オブジェクトのカスタムメタデータで確かめられる。
+
+```sh
+pnpm --filter @tailos/api exec wrangler r2 object delete tailos-run-artifacts/images/v1/<ID> --remote
+```
+
+消した後も、ブラウザや中継のキャッシュに 1 時間、GitHub の画像プロキシにはそれより長く残ることがある。
+
 ### 初回の Web 公開
 
 1. マージ前に GitHub Actions の `production-web` 環境を作り、デプロイ元を `main` に制限する。Web Worker と `suzuki3.jp` の Custom Domain を設定できる `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を登録する。既存の API 用 D1 と R2 があり、進行中の Run が完了していることを確認する。
@@ -122,7 +132,7 @@ SELECT count(*) AS unassigned FROM projects WHERE owner_id IS NULL;
 
 本番の Web Worker は `/api/v1` を API Worker の `BrowserApiProxy` に Service Binding で転送する。デプロイは API、Web の順で行う。初回切り替えでは API 更新から Web 更新まで旧 Web の API 呼び出しが失敗するため、OAuth App のコールバック変更も同じデプロイに合わせて行う。ロールバック時は Web、API の順で戻し、コールバック設定も元に戻す。
 
-切り替え後は `/login` で再ログインする。本番は `Domain` のない `__Host-tailos.session_token` を発行する。旧共有 Cookie の署名は無効になり、ブラウザーに残っていれば `tailos.app` の HTML 応答で削除する。ローカルは `localhost` のホスト限定 Cookie をポート間で共有する。詳細は [Cookie の適用範囲](pdr/records/PDR-20261122-login-cookie-scope.md) を参照する。
+切り替え後は `/sign-in` で再ログインする。本番は `Domain` のない `__Host-tailos.session_token` を発行する。旧共有 Cookie の署名は無効になり、ブラウザーに残っていれば `tailos.app` の HTML 応答で削除する。ローカルは `localhost` のホスト限定 Cookie をポート間で共有する。詳細は [Cookie の適用範囲](pdr/records/PDR-20261122-login-cookie-scope.md) を参照する。
 
 GitHub の **Settings → Developer settings → OAuth Apps** でログイン専用アプリを登録する。Homepage URL は `https://tailos.app`、Authorization callback URL は `https://tailos.app/api/v1/auth/callback/github` とする。ログイン専用 OAuth App の Client ID と Client Secret を上の表に従って設定する。Access を通過したあと、既存の Project、Session、接続を開くにはそれらを所有する GitHub アカウントでログインする。
 
@@ -136,7 +146,7 @@ GitHub の **Settings → Developer settings → OAuth Apps** でログイン専
 
 既定ブランチに、作成・更新・削除を制限する有効な ruleset を適用する。管理者など必要な主体に限定して迂回を許可し、Tailos の GitHub App を bypass に含めない。Agent の GitHub 通信には、対象リポジトリに限定した App の権限のトークンを Worker が差し込む。Agent が git と gh でコミット・push・PR 作成を行い、Worker は成功した Turn が push したブランチに対応する PR を探して結果に記録する。[Git による公開](pdr/records/PDR-20261129-agent-git-publication-no-modes.md)
 
-デプロイ後に `/login` から GitHub でログインし、`/connect` で ChatGPT を接続する。初回ログインで Tailos のユーザーが作られる。接続が済んだら、`/projects` でリポジトリを選び、「Routine を管理」から起動ラベル・許可ユーザー・プロンプト・必要な model / effort を保存して有効にする。無効状態なら接続やモデル情報を検証できなくても保存できるが、有効化には検証が必要になる。その後、許可されたアカウントで Private リポジトリのテスト Issue にラベルを付ける。Webhook の配信結果の `results` 配列に含まれる各 `sessionId` を `/sessions/<sessionId>` に指定すると、依頼、返答、Run の結果を確認できる。
+デプロイ後に `/sign-in` から GitHub でログインし、`/connect` で ChatGPT を接続する。初回ログインで Tailos のユーザーが作られる。接続が済んだら、`/projects` でリポジトリを選び、「Routine を管理」から起動ラベル・許可ユーザー・プロンプト・必要な model / effort を保存して有効にする。無効状態なら接続やモデル情報を検証できなくても保存できるが、有効化には検証が必要になる。その後、許可されたアカウントで Private リポジトリのテスト Issue にラベルを付ける。Webhook の配信結果の `results` 配列に含まれる各 `sessionId` を `/sessions/<sessionId>` に指定すると、依頼、返答、Run の結果を確認できる。
 
 
 Issue 起点の実装 Run では、Agent が対象リポジトリの指示と CI 設定に沿って検証し、結果と実行できなかった検証の理由を返答に記載する。Runner イメージには Tailos 自体を検証するための pnpm・oxfmt・oxlint を組み込む。Agent の公開には GitHub App の Contents と Pull requests の書き込み権限を使う。

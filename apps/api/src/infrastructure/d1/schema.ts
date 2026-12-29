@@ -141,6 +141,38 @@ export const sessionMessages = sqliteTable(
   ],
 );
 
+/**
+ * Images an Agent attached to its reply in a Turn. The bytes are in R2; the
+ * reply shows them in `seq` order, the order they were attached in.
+ */
+export const sessionImages = sqliteTable(
+  "session_images",
+  {
+    id: text().primaryKey().notNull(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id),
+    runId: text("run_id").notNull(),
+    seq: integer().notNull(),
+    contentType: text("content_type").notNull(),
+    size: integer().notNull(),
+    alt: text().notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t): SQLiteTableExtraConfigValue[] => [
+    unique("session_image_order").on(t.sessionId, t.runId, t.seq),
+    foreignKey({
+      name: "session_image_run_in_session",
+      columns: [t.sessionId, t.runId],
+      foreignColumns: [runs.sessionId, runs.id],
+    }),
+    check(
+      "session_image_type",
+      sql`${t.contentType} in ('image/png', 'image/jpeg', 'image/gif', 'image/webp')`,
+    ),
+  ],
+);
+
 export const sessionActivityItems = sqliteTable(
   "session_activity_items",
   {

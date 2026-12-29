@@ -1,4 +1,5 @@
 import { expect, test, vi } from "vitest";
+import { maxSessionImages } from "@tailos/core/images";
 
 import {
   createTestBindings,
@@ -15,6 +16,7 @@ import {
   maxPushedBranches,
   placeholderClaudeToken,
   RunnerContainer,
+  maxPublishedImages,
 } from "@/infrastructure/cloudflare/runner-container.ts";
 import { runSession } from "@/infrastructure/cloudflare/run-start.ts";
 import type { DiagnosticBatch } from "@tailos/core/diagnostics";
@@ -596,7 +598,6 @@ test.for([{ oversized: false }, { oversized: true }])(
       engine: "codex",
       prompt,
     }))!;
-    const contentHash = "c".repeat(64);
     const receipt = await admitIssueMessage(DB, {
       source: "github.issue-comment",
       idempotencyKey: "comment-100",
@@ -626,7 +627,6 @@ test.for([{ oversized: false }, { oversized: true }])(
         trigger: {
           kind: "github.issue-comment",
           issueNumber: 3,
-          issueContentHash: contentHash,
         },
       }),
       timeoutMs: 60_000,
@@ -654,11 +654,7 @@ test.for([{ oversized: false }, { oversized: true }])(
       const job = JSON.parse(String(init.body));
       // It runs with the same permissions as any other Turn.
       expect(job).not.toHaveProperty("mode");
-      expect(job.githubContext).toEqual({
-        kind: "issue",
-        number: 3,
-        contentHash,
-      });
+      expect(job.githubContext).toEqual({ kind: "issue", number: 3 });
       // The Routine says what to do; the comment is the message.
       expect(job.prompt).toBe(prompt);
       expect(job.message).toBe(requestBody);
@@ -727,6 +723,7 @@ test.for([{ oversized: false }, { oversized: true }])(
           BrowserRunEgress: egress,
           DevServerIngress: egress,
           InspectionMcpEgress: egress,
+          ImageUploadEgress: egress,
         },
       } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
       {
@@ -766,6 +763,8 @@ test.for([{ oversized: false }, { oversized: true }])(
       expect(order).toEqual([
         "github.com",
         "api.github.com",
+        // Images for pull requests and for replies.
+        "images.tailos.internal",
         "chatgpt.com",
         "api.anthropic.com",
         // The Agent's browser and dev servers, over plain HTTP.
@@ -913,6 +912,58 @@ test("the Agent works only while the Runner says so, before the Run's deadline",
   expect(await runner.agentWorking()).toBe(false);
   container.running = true;
   expect(await runner.agentWorking()).toBe(true);
+});
+
+test("a Run publishes images only while its Agent works, up to a limit", async () => {
+  const runId = crypto.randomUUID();
+  const memory = new Map<string, unknown>();
+  const runner = new RunnerContainer(
+    {
+      storage: memoryStorage(memory),
+    } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
+    {} as ConstructorParameters<typeof RunnerContainer>[1],
+  );
+  const working = vi.spyOn(runner, "agentWorking").mockResolvedValue(true);
+  expect(await runner.admitImage()).toEqual({ state: "closed" });
+
+  await runner.schedule(runId, "session");
+  working.mockResolvedValueOnce(false);
+  expect(await runner.admitImage()).toEqual({ state: "closed" });
+  // The Turn ended, or another one began, while the Runner was asked.
+  working.mockImplementationOnce(async () => {
+    memory.set("agentEgressClosed", true);
+    return true;
+  });
+  expect(await runner.admitImage()).toEqual({ state: "closed" });
+  memory.delete("agentEgressClosed");
+  working.mockImplementationOnce(async () => {
+    memory.set("runId", crypto.randomUUID());
+    return true;
+  });
+  expect(await runner.admitImage()).toEqual({ state: "closed" });
+  memory.set("runId", runId);
+
+  // Without a repository, a Turn has nowhere to publish an image to.
+  expect(await runner.admitImage()).toEqual({ state: "closed" });
+  memory.set("repositoryGrant", { value: "sealed", expiresAt: 0, attempts: 0 });
+
+  // None of the refusals counted.
+  for (let seq = 1; seq <= maxPublishedImages; seq++)
+    expect(await runner.admitImage("public")).toEqual({
+      state: "admitted",
+      runId,
+      seq,
+    });
+  expect(await runner.admitImage()).toEqual({ state: "limit" });
+  // Attached ones count apart, with or without a repository.
+  memory.delete("repositoryGrant");
+  for (let seq = 1; seq <= maxSessionImages; seq++)
+    expect(await runner.admitImage("session")).toEqual({
+      state: "admitted",
+      runId,
+      seq,
+    });
+  expect(await runner.admitImage("session")).toEqual({ state: "limit" });
 });
 
 /** A bucket that keeps objects as text, for the saved work of a Session. */
@@ -1067,6 +1118,7 @@ test.for([
           BrowserRunEgress: () => ({}),
           DevServerIngress: () => ({}),
           InspectionMcpEgress: () => ({}),
+          ImageUploadEgress: () => ({}),
         },
       } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
       {
@@ -1429,6 +1481,7 @@ test("registers the intercepts again when a snapshot is not used after all", asy
         BrowserRunEgress: () => ({}),
         DevServerIngress: () => ({}),
         InspectionMcpEgress: () => ({}),
+        ImageUploadEgress: () => ({}),
       },
     } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
     {} as ConstructorParameters<typeof RunnerContainer>[1],
@@ -1440,6 +1493,8 @@ test("registers the intercepts again when a snapshot is not used after all", asy
     { id: "snapshot", image: "image" },
   );
   const intercepts = [
+    // Replies have images without a repository too.
+    "intercept images.tailos.internal",
     "intercept chatgpt.com",
     "intercept api.anthropic.com",
     "intercept browser.tailos.internal",
@@ -1463,6 +1518,7 @@ test.for([
     inspected: "old-image",
     order: [
       "destroy",
+      "intercept images.tailos.internal",
       "intercept chatgpt.com",
       "intercept api.anthropic.com",
       "intercept browser.tailos.internal",
@@ -1488,6 +1544,7 @@ test.for([
           BrowserRunEgress: () => ({}),
           DevServerIngress: () => ({}),
           InspectionMcpEgress: () => ({}),
+          ImageUploadEgress: () => ({}),
         },
       } as unknown as ConstructorParameters<typeof RunnerContainer>[0],
       {} as ConstructorParameters<typeof RunnerContainer>[1],

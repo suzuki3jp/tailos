@@ -19,6 +19,7 @@ vi.mock("@/shared/config", () => ({
   get isPreview() {
     return web.isPreview;
   },
+  requestPathHeader: "X-Tailos-Request-Path",
   usesWebApiProxy: true,
 }));
 
@@ -65,8 +66,11 @@ test("protects HTML documents and gives vinext the same fresh nonce as the brows
         headers: { "Content-Type": "text/html; charset=utf-8" },
       }),
   );
-  const request = new Request("https://tailos.example/login", {
-    headers: { "Content-Security-Policy": "script-src 'nonce-client'" },
+  const request = new Request("https://tailos.example/mcp?a=1&_rsc=x", {
+    headers: {
+      "Content-Security-Policy": "script-src 'nonce-client'",
+      "X-Tailos-Request-Path": "/client",
+    },
   });
   const response = await worker.fetch(request, env, context);
   const csp = response.headers.get("Content-Security-Policy");
@@ -80,8 +84,10 @@ test("protects HTML documents and gives vinext the same fresh nonce as the brows
   );
 
   expect(directives.get("default-src")).toEqual(["'none'"]);
+  // Images attached to replies come from the API.
   expect(directives.get("img-src")).toEqual([
     "'self'",
+    "https://tailos.app",
     "https://avatars.githubusercontent.com",
   ]);
   expect(directives.get("script-src")).toEqual([
@@ -104,6 +110,9 @@ test("protects HTML documents and gives vinext the same fresh nonce as the brows
   ]);
   expect(render.mock.calls[0][0].headers.get("Content-Security-Policy")).toBe(
     csp,
+  );
+  expect(render.mock.calls[0][0].headers.get("X-Tailos-Request-Path")).toBe(
+    "/mcp?a=1",
   );
   expect(response.headers.get("Referrer-Policy")).toBe("strict-origin");
   expect(response.headers.get("X-Frame-Options")).toBe("DENY");

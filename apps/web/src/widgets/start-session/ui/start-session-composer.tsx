@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LoopComposer, type LoopMessage } from "@/features/compose-loop";
 import { sessionPath } from "@/shared/lib/session-path";
+import { SignInLink } from "@/shared/ui/sign-in-link";
 import { invalidateSessionLists } from "@/entities/session";
 import { startSession, StartSessionError } from "../api/start-session";
 import {
@@ -29,10 +30,7 @@ function failureMessage(error: unknown) {
   if (status === 401)
     return (
       <>
-        Your sign-in has expired.{" "}
-        <Link href="/login" className="underline">
-          Sign in
-        </Link>
+        Your sign-in has expired. <SignInLink />
       </>
     );
   if (status === 404)
@@ -54,7 +52,7 @@ export function StartSessionComposer({ autoFocus }: { autoFocus?: boolean }) {
       startSession(input),
     onSuccess: async ({ sessionId, projectId }) => {
       await invalidateSessionLists(queryClient, projectId);
-      router.push(sessionPath(sessionId, projectId));
+      router.push(sessionPath(sessionId));
     },
   });
   const submit = (input: LoopMessage) => {

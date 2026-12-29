@@ -18,7 +18,7 @@ export function SidebarRecentSessions({
 }) {
   const headingId = useId();
   const query = useInfiniteQuery(sidebarSessionsQueryOptions());
-  // The account footer already offers Sign in.
+  // Signed-out visitors leave for sign-in, where a retry would not help.
   if (requestErrorStatus(query.error) === 401 || query.isPending) return null;
   return (
     <section aria-labelledby={headingId} className="mt-6 flex flex-col gap-1.5">

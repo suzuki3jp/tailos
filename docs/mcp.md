@@ -33,7 +33,7 @@ OAuth の自動ログインは実装していない。このエンドポイン�
 
 ### Web からキーを発行する
 
-1. [Tailos](https://tailos.app/login) に GitHub でログインする。
+1. [Tailos](https://tailos.app/sign-in) に GitHub でログインする。
 2. メニューの **MCP 接続**（`/mcp`）を開く。
 3. 用途が分かるキー名と有効期間（7日・30日・90日）を選び、**キーを発行**を押す。
 4. 表示されたキーをコピーし、Agent の API key / Bearer token に設定する。平文のキーは発行直後だけ表示され、画面を閉じると再表示できない。

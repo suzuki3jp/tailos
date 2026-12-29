@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { expect, test } from "vitest";
-import { createTestBindings } from "@/infrastructure/d1/testing.ts";
+import { createWorkerdBindings } from "@/infrastructure/cloudflare/testing.ts";
 
 test("the MCP SDK and key verification run inside the deployed workerd compatibility profile", async (t) => {
   const owner = "306443bc-60f2-4ce4-b356-310abbe634fd";
@@ -17,7 +17,7 @@ test("the MCP SDK and key verification run inside the deployed workerd compatibi
     conditions: ["workerd", "browser"],
     external: ["node:*"],
   });
-  const { worker, DB } = await createTestBindings(t, {
+  const { worker, DB } = await createWorkerdBindings(t, {
     script: bundle.outputFiles[0].text,
     bindings: {
       TAILOS_PUBLIC_ORIGIN: origin,

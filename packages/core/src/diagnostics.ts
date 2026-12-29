@@ -87,6 +87,7 @@ export const DiagnosticAttributes = v.strictObject({
       "command",
       "actor",
       "issue_state",
+      // Only in events stored when a Run checked its issue for edits.
       "issue_changed",
       "pull_request",
       "delivery",

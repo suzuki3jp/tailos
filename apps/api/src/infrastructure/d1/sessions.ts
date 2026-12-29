@@ -20,6 +20,7 @@ import {
   projects,
   routineSessions,
   runs,
+  sessionImages,
   sessionMessages,
   sessions,
   triggerEvents,
@@ -98,6 +99,15 @@ export async function sessionOwner(database: D1Database, id: string) {
     .from(sessions)
     .where(eq(sessions.id, id));
   return session?.ownerId ?? null;
+}
+
+/** The Project a Session belongs to, if it has one. */
+export async function sessionProject(database: D1Database, id: string) {
+  const [session] = await drizzle(database)
+    .select({ projectId: sessions.projectId })
+    .from(sessions)
+    .where(eq(sessions.id, id));
+  return session?.projectId ?? null;
 }
 
 export function d1Sessions(database: D1Database) {
@@ -221,71 +231,92 @@ export function d1Sessions(database: D1Database) {
           ),
         );
       // Read the reply and Run status from the same D1 snapshot.
-      const [[session], messages, executions, timeline] = await db.batch([
-        ownedSession,
-        db
-          .select({
-            message: sessionMessages,
-            executionContext: runs.executionContext,
-          })
-          .from(sessionMessages)
-          .leftJoin(
-            runs,
-            and(
-              eq(sessionMessages.seq, 1),
-              eq(runs.sessionId, sessionMessages.sessionId),
-              eq(runs.startMessageId, sessionMessages.id),
-            ),
-          )
-          .where(and(eq(sessionMessages.sessionId, id), exists(ownedSession)))
-          .orderBy(asc(sessionMessages.seq)),
-        db
-          .select({
-            id: runs.id,
-            status: runs.status,
-            result: runs.result,
-            errorCode: runs.errorCode,
-            startMessageId: runs.startMessageId,
-            // The Model Provider the Turn ran on, which names its replies.
-            engine: sql<
-              string | null
-            >`CASE WHEN json_valid(${runs.executionContext}) THEN json_extract(${runs.executionContext}, '$.engine') ELSE NULL END`,
-            model: sql<
-              string | null
-            >`CASE WHEN json_valid(${runs.executionContext}) THEN json_extract(${runs.executionContext}, '$.model') ELSE NULL END`,
-            effort: sql<
-              string | null
-            >`CASE WHEN json_valid(${runs.executionContext}) THEN json_extract(${runs.executionContext}, '$.effort') ELSE NULL END`,
-            agentDurationMs: sql<number | null>`(
+      const [[session], messages, executions, timeline, images] =
+        await db.batch([
+          ownedSession,
+          db
+            .select({
+              message: sessionMessages,
+              executionContext: runs.executionContext,
+            })
+            .from(sessionMessages)
+            .leftJoin(
+              runs,
+              and(
+                eq(sessionMessages.seq, 1),
+                eq(runs.sessionId, sessionMessages.sessionId),
+                eq(runs.startMessageId, sessionMessages.id),
+              ),
+            )
+            .where(and(eq(sessionMessages.sessionId, id), exists(ownedSession)))
+            .orderBy(asc(sessionMessages.seq)),
+          db
+            .select({
+              id: runs.id,
+              status: runs.status,
+              result: runs.result,
+              errorCode: runs.errorCode,
+              startMessageId: runs.startMessageId,
+              // The Model Provider the Turn ran on, which names its replies.
+              engine: sql<
+                string | null
+              >`CASE WHEN json_valid(${runs.executionContext}) THEN json_extract(${runs.executionContext}, '$.engine') ELSE NULL END`,
+              model: sql<
+                string | null
+              >`CASE WHEN json_valid(${runs.executionContext}) THEN json_extract(${runs.executionContext}, '$.model') ELSE NULL END`,
+              effort: sql<
+                string | null
+              >`CASE WHEN json_valid(${runs.executionContext}) THEN json_extract(${runs.executionContext}, '$.effort') ELSE NULL END`,
+              agentDurationMs: sql<number | null>`(
               SELECT sum(json_extract(${diagnosticEvents.attributes}, '$.durationMs'))
               FROM ${diagnosticEvents}
               WHERE ${diagnosticEvents.traceId} = ${diagnosticTraces.id}
                 AND ${diagnosticEvents.name} = 'span.finished'
                 AND json_extract(${diagnosticEvents.attributes}, '$.operation') = 'agent'
             )`,
-          })
-          .from(runs)
-          .leftJoin(
-            diagnosticTraces,
-            and(
-              eq(diagnosticTraces.runId, runs.id),
-              eq(diagnosticTraces.ownerId, owner),
-              sql`${diagnosticTraces.expiresAt} > ${Date.now()}`,
-            ),
-          )
-          .where(and(eq(runs.sessionId, id), exists(ownedSession)))
-          .orderBy(asc(runs.createdAt), asc(runs.id)),
-        db
-          .select(timelineSnapshotFields(id, Date.now()))
-          .from(sessions)
-          .where(and(eq(sessions.id, id), exists(ownedSession))),
-      ]);
+            })
+            .from(runs)
+            .leftJoin(
+              diagnosticTraces,
+              and(
+                eq(diagnosticTraces.runId, runs.id),
+                eq(diagnosticTraces.ownerId, owner),
+                sql`${diagnosticTraces.expiresAt} > ${Date.now()}`,
+              ),
+            )
+            .where(and(eq(runs.sessionId, id), exists(ownedSession)))
+            .orderBy(asc(runs.createdAt), asc(runs.id)),
+          db
+            .select(timelineSnapshotFields(id, Date.now()))
+            .from(sessions)
+            .where(and(eq(sessions.id, id), exists(ownedSession))),
+          db
+            .select({
+              id: sessionImages.id,
+              runId: sessionImages.runId,
+              alt: sessionImages.alt,
+            })
+            .from(sessionImages)
+            .where(and(eq(sessionImages.sessionId, id), exists(ownedSession)))
+            .orderBy(asc(sessionImages.seq)),
+        ]);
       if (!session) return null;
       return {
         session,
         messages: messages.map(({ message, executionContext }) => {
           const jobContext = readJobContext(executionContext);
-          return { ...message, ...(jobContext && { jobContext }) };
+          // Only a reply shows its Turn's images: a Run that failed has none.
+          const attached =
+            message.authorKind === "agent"
+              ? images
+                  .filter((image) => image.runId === message.runId)
+                  .map(({ id, alt }) => ({ id, alt }))
+              : [];
+          return {
+            ...message,
+            ...(jobContext && { jobContext }),
+            ...(attached.length > 0 && { images: attached }),
+          };
         }),
         runs: executions,
         timeline: readTimelineSnapshot(timeline[0]),

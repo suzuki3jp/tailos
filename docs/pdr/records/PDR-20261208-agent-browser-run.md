@@ -56,7 +56,7 @@ dev server の URL を固定のポートにするのは、Browser Run の制約�
 ## 範囲と例外
 
 - dev server は Agent が自分のコマンドで起動する。エージェントのサンドボックスは使わないので（[Agent のサンドボックスの判断](PDR-20261217-agent-sandbox-container-boundary.md)）、コンテナの `localhost` で待ち受けたポートに届く。
-- PR への画像の掲載は [PR の画像の判断](PDR-20261208-pr-screenshot-images.md) に従う。Session の画面での画像は suzuki3jp/tailos#220 で扱う。
+- PR への画像の掲載は [PR の画像の判断](PDR-20261227-pr-images-public-url.md) に従う。Session の画面での画像は suzuki3jp/tailos#220 で扱う。
 - 録画と Live View は使わない（suzuki3jp/tailos#221 で扱う）。
 
 ## 選択肢と影響

@@ -13,8 +13,16 @@ import {
   projectSessionsQueryOptions,
 } from "@/entities/session";
 import { accountProfileQueryOptions } from "@/entities/account";
-import { apiOrigin } from "@/shared/config";
+import { apiOrigin, requestPathHeader } from "@/shared/config";
 
+const navigation = vi.hoisted(() => ({
+  headers: new Headers(),
+  redirect: vi.fn((href: string) => {
+    throw new Error(`Redirected to ${href}`);
+  }),
+}));
+vi.mock("next/headers", () => ({ headers: async () => navigation.headers }));
+vi.mock("next/navigation", () => ({ redirect: navigation.redirect }));
 // The Session entity also exports its row, which links with next/link.
 vi.mock("next/link", () => ({ default: () => null }));
 afterEach(() => {
@@ -109,7 +117,15 @@ test("starts the profile and both protected lists before awaiting either and hyd
   }
 });
 
-test.each([401, 503])(
+test("sends a signed-out visitor to sign in and back to the requested page", async () => {
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 401 }));
+  navigation.headers.set(requestPathHeader, "/diagnostics?runId=a&page=2");
+  await expect(prefetchNavigation("")).rejects.toThrow(
+    "Redirected to /sign-in?returnTo=%2Fdiagnostics%3FrunId%3Da%26page%3D2",
+  );
+});
+
+test.each([403, 503])(
   "hydrates HTTP %i as an error instead of an empty result or a new request",
   async (status) => {
     const http = vi.fn<typeof fetch>(

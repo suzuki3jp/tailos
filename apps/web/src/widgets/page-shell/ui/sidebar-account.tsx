@@ -10,7 +10,8 @@ import { requestErrorStatus } from "@/shared/api";
 export function SidebarAccount() {
   const account = useQuery(accountProfileQueryOptions());
   const data = account.isError ? undefined : account.data;
-  const unauthorized = requestErrorStatus(account.error) === 401;
+  // Signed-out visitors leave for sign-in, where a retry would not help.
+  const failed = account.isError && requestErrorStatus(account.error) !== 401;
   return (
     <div className="shrink-0 bg-sidebar">
       <Link
@@ -26,7 +27,7 @@ export function SidebarAccount() {
         />
         <span className="flex min-w-0 flex-col gap-1.5">
           <span className="truncate text-caption leading-none font-medium">
-            {data?.name ?? (unauthorized ? "Sign in" : "Account")}
+            {data?.name ?? "Account"}
           </span>
           {data && (
             <span className="truncate text-xs leading-none text-muted-foreground">
@@ -35,7 +36,7 @@ export function SidebarAccount() {
           )}
         </span>
       </Link>
-      {account.isError && !unauthorized && (
+      {failed && (
         <div className="px-3 pb-2 text-xs text-muted-foreground">
           <p role="status">Account could not be loaded.</p>
           <Button

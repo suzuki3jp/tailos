@@ -170,7 +170,6 @@ test("keeps the conversation visible for a session without a project", async () 
 });
 
 test.each([
-  { name: "401", respond: () => failed(401), text: "GitHub でログイン" },
   { name: "404", respond: () => failed(404), text: "見つかりません" },
   { name: "503", respond: () => failed(503), text: "再試行" },
   {

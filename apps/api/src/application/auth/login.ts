@@ -4,7 +4,11 @@ export type LoginAuth = {
       headers: Headers;
     }): Promise<{ user: { id: string } } | null>;
     signInSocial(input: {
-      body: { provider: "github"; callbackURL: string };
+      body: {
+        provider: "github";
+        callbackURL: string;
+        errorCallbackURL: string;
+      };
       headers: Headers;
       asResponse: true;
     }): Promise<Response>;

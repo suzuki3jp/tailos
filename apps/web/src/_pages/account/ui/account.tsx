@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Button } from "@/shared/ui/design-systems";
 import { useQuery } from "@tanstack/react-query";
 import { browserApiBaseUrl } from "@/shared/config";
-import { RequestState } from "@/shared/ui/request-state";
+import { RequestState } from "@/widgets/request-state";
 import { accountQueryOptions } from "../api/queries";
 
 export function Account() {
@@ -16,23 +16,15 @@ export function Account() {
         ログイン状態を確認しています。
       </p>
     );
-  const data = account.data;
-  if (account.isError || (data && "error" in data)) {
+  const { data } = account;
+  // A failed refetch keeps the data of the last successful one.
+  if (account.isError || !data || "error" in data) {
     return (
       <RequestState
         status={data && "error" in data ? data.error : undefined}
         missing="GitHub ログインが設定されていません。"
         retry={() => void account.refetch()}
       />
-    );
-  }
-  if (!data) {
-    return (
-      <form method="post" action={`${browserApiBaseUrl}/auth/login`}>
-        <Button variant="default" size="touch" type="submit">
-          GitHub でログイン
-        </Button>
-      </form>
     );
   }
   return (

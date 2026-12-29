@@ -4,7 +4,7 @@ import { accountQueryOptions } from "./queries";
 
 afterEach(() => vi.unstubAllGlobals());
 
-test("treats 401 as logged out and preserves other response errors", async () => {
+test("keeps the status of a failed response", async () => {
   for (const status of [401, 404, 503]) {
     vi.stubGlobal(
       "fetch",
@@ -12,9 +12,9 @@ test("treats 401 as logged out and preserves other response errors", async () =>
     );
     const client = new QueryClient();
     try {
-      expect(await client.fetchQuery(accountQueryOptions())).toEqual(
-        status === 401 ? null : { error: status },
-      );
+      expect(await client.fetchQuery(accountQueryOptions())).toEqual({
+        error: status,
+      });
     } finally {
       client.clear();
     }

@@ -36,7 +36,7 @@ export function SidebarProjects({
   activeSessionId?: string;
 }) {
   const query = useQuery(projectsQueryOptions());
-  // The account footer already offers Sign in.
+  // Signed-out visitors leave for sign-in, where a retry would not help.
   if (requestErrorStatus(query.error) === 401) return null;
   return (
     <>

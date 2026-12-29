@@ -1,4 +1,5 @@
 import { loginOrigin } from "@/presentation/http/middlewares/login-origin.ts";
+import { returnToParam, signInPath } from "@tailos/core/auth";
 import { Hono } from "hono";
 import type { Bindings } from "@/bindings.ts";
 import type { LoginAuth } from "@/application/auth/login.ts";
@@ -17,10 +18,15 @@ export function createLoginRoutes(
     .post("/login", loginOrigin, async (c) => {
       const auth = createLoginAuth(c.env);
       if (!auth) return c.notFound();
+      // The sign-in page validates the path and leaves for it once signed in.
+      const signIn = new URL(signInPath, c.env.TAILOS_WEB_ORIGIN);
+      const returnTo = c.req.query(returnToParam);
+      if (returnTo) signIn.searchParams.set(returnToParam, returnTo);
       const response = await auth.api.signInSocial({
         body: {
           provider: "github",
-          callbackURL: new URL("/login", c.env.TAILOS_WEB_ORIGIN).href,
+          callbackURL: signIn.href,
+          errorCallbackURL: signIn.href,
         },
         headers: c.req.raw.headers,
         asResponse: true,
@@ -44,7 +50,7 @@ export function createLoginRoutes(
       return response.ok
         ? redirectAfterAuth(
             response,
-            new URL("/login", c.env.TAILOS_WEB_ORIGIN).href,
+            new URL(signInPath, c.env.TAILOS_WEB_ORIGIN).href,
           )
         : response;
     });

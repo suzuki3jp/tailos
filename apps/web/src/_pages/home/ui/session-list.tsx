@@ -7,25 +7,13 @@ import {
   SessionRow,
   uniqueSessions,
 } from "@/entities/session";
-import { requestErrorStatus } from "@/shared/api";
 import { DataRequestState } from "./data-request-state";
-import { useProjectSelection } from "@/features/select-project";
 
 const RECENT_SESSION_LIMIT = 5;
 
 export function SessionList() {
   const query = useInfiniteQuery(accountSessionsQueryOptions());
-  const { error: projectError } = useProjectSelection();
   const sessions = uniqueSessions(query.data?.pages, RECENT_SESSION_LIMIT);
-  if (requestErrorStatus(query.error) === 401) {
-    if (requestErrorStatus(projectError) === 401) return null;
-    return (
-      <DataRequestState
-        error={query.error}
-        retry={() => void query.refetch()}
-      />
-    );
-  }
   return (
     <>
       {sessions.length > 0 && (

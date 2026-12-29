@@ -58,7 +58,6 @@ test.each([401, 503])(
       expect(html).not.toContain(profile.name);
       expect(html).not.toContain(profile.email);
       if (status === 401) {
-        expect(html).toContain("Sign in");
         expect(html).not.toContain("Retry account");
       } else {
         expect(html).toContain("Retry account");

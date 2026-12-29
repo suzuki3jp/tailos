@@ -1,7 +1,12 @@
 "use client";
 
+import Image from "next/image";
 import { Button, Dialog, Modal } from "@/shared/ui/design-systems";
 import { sessionImageUrl } from "../api/session-image";
+
+// The API checks the login for each image, so none may pass the optimizer and
+// its public cache. Their sizes are unknown until loaded, and CSS sets them.
+const privateImage = { unoptimized: true, width: 0, height: 0 };
 
 type AttachedImage = { id: string; alt: string };
 
@@ -31,19 +36,21 @@ export function MessageImages({
                 aria-label={`Open ${label}: ${image.alt}`}
                 className="block max-w-full overflow-hidden rounded-lg border border-border bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50 data-hovered:opacity-90"
               >
-                <img
+                <Image
+                  {...privateImage}
                   src={src}
                   alt={image.alt}
-                  loading="lazy"
                   className="h-40 w-auto max-w-full object-contain"
                 />
               </Button>
               <Modal title={label} className="max-w-[min(64rem,100%)]">
                 <figure className="flex flex-col gap-3">
-                  <img
+                  <Image
+                    {...privateImage}
                     src={src}
                     alt={image.alt}
-                    className="max-h-[70dvh] w-full object-contain"
+                    loading="eager"
+                    className="h-auto max-h-[70dvh] w-full object-contain"
                   />
                   <figcaption className="text-body text-muted-foreground">
                     {image.alt}

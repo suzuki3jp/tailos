@@ -7,6 +7,7 @@ import { isActiveRunStatus } from "@tailos/core/run-status";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/shared/ui/design-systems";
 import { requestErrorStatus } from "@/shared/api";
+import { SignInLink } from "@/shared/ui/sign-in-link";
 import { LoopComposer, type LoopMessage } from "@/features/compose-loop";
 import { RequestState } from "@/widgets/request-state";
 import { projectSessionQueryOptions } from "../api/queries";
@@ -48,10 +49,7 @@ function sendFailure(error: unknown) {
   if (status === 401)
     return (
       <>
-        Your sign-in has expired.{" "}
-        <Link href="/login" className="underline">
-          Sign in
-        </Link>
+        Your sign-in has expired. <SignInLink />
       </>
     );
   if (status === 404) return "This session can no longer take messages.";

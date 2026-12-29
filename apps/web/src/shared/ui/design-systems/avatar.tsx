@@ -1,5 +1,6 @@
 "use client";
 
+import Image, { type ImageLoaderProps } from "next/image";
 import { cva, type VariantProps } from "class-variance-authority";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
@@ -17,6 +18,16 @@ const avatarVariants = cva(
     defaultVariants: { size: "default" },
   },
 );
+
+/**
+ * Asks GitHub for a small avatar, sharp at 2x. Vinext's optimizer takes only
+ * this site's images: `remotePatterns` allows others but does not resize them.
+ */
+function githubAvatar({ src, width }: ImageLoaderProps) {
+  const url = new URL(src);
+  url.searchParams.set("s", String(width * 2));
+  return url.href;
+}
 
 type AvatarProps = Pick<ComponentProps<"img">, "alt" | "referrerPolicy"> &
   VariantProps<typeof avatarVariants> & {
@@ -44,7 +55,10 @@ function AvatarWithImage({
       className={cn(avatarVariants({ size }), className)}
     >
       {src && (
-        <img
+        <Image
+          loader={githubAvatar}
+          width={40}
+          height={40}
           data-slot="avatar-image"
           src={src}
           alt={alt}

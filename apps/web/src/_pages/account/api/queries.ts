@@ -8,7 +8,6 @@ export function accountQueryOptions() {
       const response = await api.account.$get(undefined, {
         init: { signal },
       });
-      if (response.status === 401) return null;
       return response.ok ? await response.json() : { error: response.status };
     },
   });

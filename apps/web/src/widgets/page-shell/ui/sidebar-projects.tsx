@@ -116,7 +116,8 @@ function SidebarProject({
         />
       )}
       {query.hasNextPage && !query.isFetchNextPageError && (
-        <div className="px-6">
+        // Closer to the list than the section's gap, as part of it.
+        <div className="-mt-1.5 px-6">
           <Button
             variant="ghost"
             aria-label={`See more sessions in ${project.name}`}
@@ -127,7 +128,7 @@ function SidebarProject({
                 pagesAfterSeeMore(query, shownPages),
               )
             }
-            className="h-auto w-full justify-start rounded-sm border-0 py-1.5 pr-1.5 pl-3 text-caption font-normal text-muted-foreground"
+            className="h-auto w-full justify-start rounded-sm border-0 py-0.5 pr-1.5 pl-3 text-caption font-normal text-muted-foreground"
           >
             See more
           </Button>

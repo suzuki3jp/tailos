@@ -13,14 +13,14 @@ paths:
   - apps/web/src/app/home-data.ts
   - apps/web/src/widgets/start-session/**
 symbols: [SidebarProjects, projectSessionsQueryOptions, shownPagesQueryOptions, readsMorePages, prefetchSidebar, invalidateSessionLists]
-supersedes: [PDR-20261225-sidebar-project-sessions-routine-filter]
+supersedes: [PDR-20261228-sidebar-project-sessions-sign-in]
 ---
 
 # サイドバーの Project ごとの Session を5件ずつ表示し、See more で続きを読み込めるようにする
 
 ## 決定
 
-サイドバーを持つ全画面で、ナビゲーションと [Recent Sessions](PDR-20261225-sidebar-recent-sessions-routine-filter.md) の間に、アカウントのすべての Project を Project 一覧 API の順に並べる。
+サイドバーを持つ全画面で、ナビゲーションと [Recent Sessions](PDR-20261228-sidebar-recent-sessions-sign-in.md) の間に、アカウントのすべての Project を Project 一覧 API の順に並べる。
 
 - 各 Project の名前の下に、その Project の Session のうち、Routine 由来を除いて更新順で最初の 5 件を表示する。Session がない Project も名前を表示する。
 - その Project にまだ表示していない Session があるときは、一覧の最下部に「See more」を置く。押すたびに続きの 5 件を API から取得して一覧の末尾に加える。続きがなくなったら「See more」を表示しない。
@@ -31,7 +31,7 @@ supersedes: [PDR-20261225-sidebar-project-sessions-routine-filter]
 - 5 件ずつ Project ごとに API から取得し、Routine 由来の Session は件数上限を適用する前に除外する。アカウント全体の一覧を画面側で Project に振り分けない。
 - Recent Sessions と、サイドバー上部の Project の選択は残す。
 
-取得に失敗した場合は、失敗した Project の下だけに再試行の操作を示す。続きの取得に失敗したときは、表示済みの Session を残したまま、続きの取得をやり直せるようにする。未認証のときは表示せず、アカウント表示のサインイン導線に任せる。
+取得に失敗した場合は、失敗した Project の下だけに再試行の操作を示す。続きの取得に失敗したときは、表示済みの Session を残したまま、続きの取得をやり直せるようにする。未認証のときは表示せず、[ログインの導線](PDR-20261228-sign-in-routing.md)に従って `/sign-in` へ移動する。
 
 ## 理由
 

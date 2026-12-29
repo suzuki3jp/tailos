@@ -80,7 +80,7 @@ export const codexModels: readonly AgentModel[] = [
  * test keeps it equal to `TAILOS_CLAUDE_AGENT_SDK_VERSION` in the Runner
  * Dockerfile.
  */
-export const claudeCatalogVersion = "0.3.353";
+export const claudeCatalogVersion = "0.3.358";
 
 const claudeEfforts = ["low", "medium", "high", "xhigh", "max"];
 
@@ -91,10 +91,22 @@ const claudeEfforts = ["low", "medium", "high", "xhigh", "max"];
  * An alias moving to a newer version must not invalidate saved Routines.
  */
 export const claudeModels: readonly AgentModel[] = [
-  { model: "claude-opus-5-5", label: "Opus 5.5", efforts: claudeEfforts },
+  { model: "claude-opus-5-6", label: "Opus 5.6", efforts: claudeEfforts },
   { model: "claude-fable-5-2", label: "Fable 5.2", efforts: claudeEfforts },
-  { model: "claude-sonnet-5-5", label: "Sonnet 5.5", efforts: claudeEfforts },
+  { model: "claude-sonnet-5-6", label: "Sonnet 5.6", efforts: claudeEfforts },
   { model: "claude-haiku-5-5", label: "Haiku 5.5", efforts: claudeEfforts },
+  {
+    model: "claude-opus-5-5",
+    label: "Opus 5.5",
+    efforts: claudeEfforts,
+    more: true,
+  },
+  {
+    model: "claude-sonnet-5-5",
+    label: "Sonnet 5.5",
+    efforts: claudeEfforts,
+    more: true,
+  },
   {
     model: "claude-fable-5-1",
     label: "Fable 5.1",

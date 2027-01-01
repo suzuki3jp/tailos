@@ -14,7 +14,7 @@ export type AgentEngine = (typeof agentEngines)[number];
  * Codex CLI version whose bundled catalog `codexModels` mirrors. A Runner test
  * keeps it equal to `TAILOS_CODEX_VERSION` in the Runner Dockerfile.
  */
-export const codexCatalogVersion = "0.179.0";
+export const codexCatalogVersion = "0.180.0";
 
 const gpt6Efforts = ["low", "medium", "high", "xhigh", "max", "ultra"];
 const lunaEfforts = ["low", "medium", "high", "xhigh", "max"];

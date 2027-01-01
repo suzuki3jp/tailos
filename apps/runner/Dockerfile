@@ -17,7 +17,7 @@ RUN set -eu; arch="$(dpkg --print-architecture)"; \
     tar -xzf /tmp/gh.tgz -C /tmp; \
     install -m 0755 "/tmp/${name}/bin/gh" /usr/local/bin/gh; \
     rm -rf /tmp/gh.tgz "/tmp/${name}"
-ENV TAILOS_CODEX_VERSION=0.179.0
+ENV TAILOS_CODEX_VERSION=0.180.0
 RUN npm install --global --ignore-scripts @openai/codex@${TAILOS_CODEX_VERSION}
 # The Agent's browser tools. They connect to Browser Run over CDP, so no
 # browser is installed. Keep this version equal to apps/runner/package.json.

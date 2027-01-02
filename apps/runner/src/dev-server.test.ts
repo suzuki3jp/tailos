@@ -63,6 +63,34 @@ const browserHeaders = {
   "X-Tailos-Runner": `Bearer ${"k".repeat(64)}`,
 };
 
+const upgradeRequest = (path: string) =>
+  [
+    `GET ${path} HTTP/1.1`,
+    ...Object.entries(browserHeaders).map(
+      ([name, value]) => `${name}: ${value}`,
+    ),
+    "Upgrade: websocket",
+    "Connection: Upgrade",
+    "",
+    "",
+  ].join("\r\n");
+
+/**
+ * Sends raw bytes on one connection, and more once it is answered, and reads
+ * until the other side ends it.
+ */
+const exchange = (port: number, sent: string, next?: string) =>
+  new Promise<string>((resolve, reject) => {
+    const socket = connect(port, "127.0.0.1", () => socket.write(sent));
+    let data = "";
+    socket.on("data", (chunk) => {
+      if (!data && next) socket.write(next);
+      data += chunk;
+    });
+    socket.on("end", () => resolve(data));
+    socket.on("error", reject);
+  });
+
 test("reads only the fixed dev server ports", () => {
   expect(devServerTarget("/dev-server/5173/src/main.ts?v=1")).toEqual({
     port: 5173,
@@ -160,26 +188,7 @@ test("connects a WebSocket upgrade to the dev server", async (t) => {
   const { port, seen } = await devServer(t);
   const forwarding = await forwarder(t, port);
 
-  const received = await new Promise<string>((resolve, reject) => {
-    const socket = connect(forwarding, "127.0.0.1", () =>
-      socket.write(
-        [
-          "GET /hmr HTTP/1.1",
-          ...Object.entries(browserHeaders).map(
-            ([name, value]) => `${name}: ${value}`,
-          ),
-          "Upgrade: websocket",
-          "Connection: Upgrade",
-          "",
-          "",
-        ].join("\r\n"),
-      ),
-    );
-    let data = "";
-    socket.on("data", (chunk) => (data += chunk));
-    socket.on("end", () => resolve(data));
-    socket.on("error", reject);
-  });
+  const received = await exchange(forwarding, upgradeRequest("/hmr"));
 
   expect(received).toMatch(/^HTTP\/1\.1 101 /);
   expect(received.endsWith("hmr")).toBe(true);
@@ -188,4 +197,37 @@ test("connects a WebSocket upgrade to the dev server", async (t) => {
     origin: "http://localhost:3000",
   });
   expect(seen[0]).not.toHaveProperty("x-tailos-runner");
+});
+
+test("ends the connection of an upgrade that the dev server refuses", async (t) => {
+  const seen: (string | undefined)[] = [];
+  const port = await listen(
+    t,
+    createServer((incoming, response) => {
+      seen.push(incoming.url);
+      response
+        .writeHead(403, {
+          "Access-Control-Allow-Origin": "http://localhost:3000",
+        })
+        .end("forbidden");
+    }),
+  );
+  const forwarding = await forwarder(t, port);
+
+  // The controller reuses a connection that answered: its next request is for
+  // the Runner, such as the Run's status with the control key.
+  const received = await exchange(
+    forwarding,
+    upgradeRequest("/stream"),
+    "GET /job/1 HTTP/1.1\r\nHost: runner\r\nAuthorization: Bearer key\r\n\r\n",
+  );
+
+  expect(seen).toEqual(["/stream"]);
+  expect(received.match(/^HTTP\/1\.1 /gm)).toHaveLength(1);
+  expect(received).toMatch(/^HTTP\/1\.1 403 /);
+  expect(received).toMatch(/^connection: close\r$/im);
+  expect(received).toMatch(
+    /^access-control-allow-origin: http:\/\/3000\.dev\.tailos\.internal\r$/im,
+  );
+  expect(received).toContain("forbidden");
 });

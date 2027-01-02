@@ -1,10 +1,10 @@
 import {
   request as httpRequest,
+  ServerResponse,
   type IncomingMessage,
   type OutgoingHttpHeaders,
-  type ServerResponse,
 } from "node:http";
-import { connect } from "node:net";
+import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import {
   devServerHost,
@@ -63,6 +63,17 @@ const browserAddress = (value: string) =>
     (_, named: string) => `http://${devServerHost(Number(named))}`,
   );
 
+/** Passes the dev server's answer on, with the addresses the browser uses. */
+function answer(reply: IncomingMessage, response: ServerResponse) {
+  const headers = { ...reply.headers };
+  for (const name of ["location", "access-control-allow-origin"]) {
+    const value = headers[name];
+    if (typeof value === "string") headers[name] = browserAddress(value);
+  }
+  response.writeHead(reply.statusCode ?? 502, headers);
+  reply.pipe(response);
+}
+
 /** Forwards a browser request to the dev server on the port it names. */
 export function forwardDevServer(
   request: IncomingMessage,
@@ -78,15 +89,7 @@ export function forwardDevServer(
       path,
       headers: localHeaders(request, port),
     },
-    (reply) => {
-      const headers = { ...reply.headers };
-      for (const name of ["location", "access-control-allow-origin"]) {
-        const value = headers[name];
-        if (typeof value === "string") headers[name] = browserAddress(value);
-      }
-      response.writeHead(reply.statusCode ?? 502, headers);
-      reply.pipe(response);
-    },
+    (reply) => answer(reply, response),
   );
   // A browser that leaves, as from an endless event stream, ends the request.
   response.on("close", () => {
@@ -102,23 +105,53 @@ export function forwardDevServer(
   request.pipe(upstream);
 }
 
-/** Connects a browser WebSocket, such as hot reloading, to the dev server. */
+/**
+ * Connects a browser WebSocket, such as hot reloading, to the dev server. The
+ * connections are joined only once the dev server accepts the upgrade: after a
+ * refusal the controller would reuse its connection for the Runner's own
+ * requests, and they would reach the dev server with the control key.
+ */
 export function upgradeDevServer(
   request: IncomingMessage,
   socket: Duplex,
   head: Buffer,
   { port, path }: DevServerTarget,
 ) {
-  const upstream = connect({ host: "localhost", port }, () => {
-    const lines = [`${request.method} ${path} HTTP/1.1`];
-    for (const [name, value] of Object.entries(localHeaders(request, port)))
-      for (const item of [value].flat())
-        if (item !== undefined) lines.push(`${name}: ${item}`);
-    upstream.write(lines.join("\r\n") + "\r\n\r\n");
-    if (head.length) upstream.write(head);
-    upstream.pipe(socket);
-    socket.pipe(upstream);
+  const upstream = httpRequest({
+    host: "localhost",
+    port,
+    method: request.method,
+    path,
+    headers: localHeaders(request, port),
+    agent: false,
+  });
+  upstream.on("upgrade", (reply, peer, first) => {
+    const lines = [`HTTP/1.1 ${reply.statusCode} ${reply.statusMessage}`];
+    for (let i = 0; i < reply.rawHeaders.length; i += 2)
+      lines.push(`${reply.rawHeaders[i]}: ${reply.rawHeaders[i + 1]}`);
+    socket.write(lines.join("\r\n") + "\r\n\r\n");
+    if (first.length) socket.write(first);
+    if (head.length) peer.write(head);
+    peer.on("error", () => socket.destroy());
+    socket.on("error", () => peer.destroy());
+    peer.pipe(socket);
+    socket.pipe(peer);
+  });
+  upstream.on("response", (reply) => {
+    const response = new ServerResponse(request);
+    response.assignSocket(socket as Socket);
+    response.on("finish", () => socket.end());
+    // Nothing more is read from this connection.
+    socket.resume();
+    // A dev server that stops halfway must not leave the browser waiting.
+    reply.on("close", () => {
+      if (!reply.complete) socket.destroy();
+    });
+    reply.headers.connection = "close";
+    delete reply.headers["keep-alive"];
+    answer(reply, response);
   });
   upstream.on("error", () => socket.destroy());
   socket.on("error", () => upstream.destroy());
+  upstream.end();
 }

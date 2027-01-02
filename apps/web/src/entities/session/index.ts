@@ -6,6 +6,10 @@ export {
 } from "./api/account-sessions";
 export { invalidateSessionLists } from "./api/invalidate-session-lists";
 export {
+  keepShownSessions,
+  refreshShownSessions,
+} from "./api/keep-shown-sessions";
+export {
   PROJECT_SESSIONS_LIMIT,
   projectSessionsQueryOptions,
 } from "./api/project-sessions";

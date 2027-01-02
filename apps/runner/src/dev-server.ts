@@ -70,7 +70,15 @@ function answer(reply: IncomingMessage, response: ServerResponse) {
     const value = headers[name];
     if (typeof value === "string") headers[name] = browserAddress(value);
   }
-  response.writeHead(reply.statusCode ?? 502, headers);
+  try {
+    response.writeHead(reply.statusCode ?? 502, headers);
+  } catch {
+    // Node reads some answers that it refuses to send, such as a status below
+    // 100: they end this exchange, not the Runner.
+    reply.destroy();
+    response.destroy();
+    return;
+  }
   reply.pipe(response);
 }
 
@@ -125,7 +133,15 @@ export function upgradeDevServer(
     headers: localHeaders(request, port),
     agent: false,
   });
+  // A client that leaves before it is answered, or during an endless refusal,
+  // ends the request. Its leaving only shows while its connection is read.
+  const leave = () => upstream.destroy();
+  socket.on("end", leave);
+  socket.on("close", leave);
+  socket.read(0);
   upstream.on("upgrade", (reply, peer, first) => {
+    socket.off("end", leave);
+    socket.off("close", leave);
     const lines = [`HTTP/1.1 ${reply.statusCode} ${reply.statusMessage}`];
     for (let i = 0; i < reply.rawHeaders.length; i += 2)
       lines.push(`${reply.rawHeaders[i]}: ${reply.rawHeaders[i + 1]}`);
@@ -139,9 +155,11 @@ export function upgradeDevServer(
   });
   upstream.on("response", (reply) => {
     const response = new ServerResponse(request);
+    // http.Server, the only caller, upgrades a net.Socket: the type says
+    // Duplex only for servers that are fed other streams.
     response.assignSocket(socket as Socket);
     response.on("finish", () => socket.end());
-    // Nothing more is read from this connection.
+    // Nothing more on this connection is for anyone.
     socket.resume();
     // A dev server that stops halfway must not leave the browser waiting.
     reply.on("close", () => {

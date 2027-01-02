@@ -231,3 +231,49 @@ test("ends the connection of an upgrade that the dev server refuses", async (t) 
   );
   expect(received).toContain("forbidden");
 });
+
+test("keeps running when the dev server answers with a status Node cannot send", async (t) => {
+  const port = await listen(
+    t,
+    createServer((incoming, response) => {
+      if (incoming.url === "/ok") response.end("ok");
+      else incoming.socket.end("HTTP/1.1 099 Low\r\nContent-Length: 0\r\n\r\n");
+    }),
+  );
+  const forwarding = await forwarder(t, port);
+
+  await expect(fetch(`http://127.0.0.1:${forwarding}/bad`)).rejects.toThrow();
+  expect(await exchange(forwarding, upgradeRequest("/bad"))).toBe("");
+  const next = await fetch(`http://127.0.0.1:${forwarding}/ok`);
+  expect(await next.text()).toBe("ok");
+});
+
+test.for([
+  ["before the dev server answers", false],
+  ["during a refusal that does not end", true],
+] as const)(
+  "ends the dev server request when the WebSocket client leaves %s",
+  async ([, refuse], t) => {
+    let arrived: () => void;
+    const requested = new Promise<void>((resolve) => (arrived = resolve));
+    let closed: () => void;
+    const upstreamClosed = new Promise<void>((resolve) => (closed = resolve));
+    const port = await listen(
+      t,
+      createServer((incoming, response) => {
+        incoming.socket.on("close", () => closed());
+        if (refuse) response.writeHead(403).write("no");
+        arrived();
+      }),
+    );
+    const forwarding = await forwarder(t, port);
+
+    const socket = connect(forwarding, "127.0.0.1", () =>
+      socket.write(upgradeRequest("/stream")),
+    );
+    await requested;
+    if (refuse) await once(socket, "data");
+    socket.destroy();
+    await upstreamClosed;
+  },
+);

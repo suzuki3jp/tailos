@@ -34,7 +34,9 @@ async function prefetchProjects(cache: QueryClient, client: typeof api) {
   const projects = cache.getQueryData(options.queryKey) ?? [];
   await Promise.all(
     projects.map((project) =>
-      cache.prefetchQuery(projectSessionsQueryOptions(project.id, client)),
+      cache.prefetchInfiniteQuery(
+        projectSessionsQueryOptions(project.id, client),
+      ),
     ),
   );
 }

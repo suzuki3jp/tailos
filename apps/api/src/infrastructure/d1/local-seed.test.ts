@@ -54,12 +54,21 @@ test("seeded data is visible through ordinary browser authentication", async (t)
   } = await sessions.json();
   expect(items.map(({ latestRun }) => latestRun.status).sort()).toEqual([
     "failed",
-    "succeeded",
+    ...Array<string>(6).fill("succeeded"),
   ]);
   const completed = items.find(
     ({ latestRun }) => latestRun.status === "succeeded",
   );
   assert(completed);
+  // The sidebar's first five leave more of the Project to See more.
+  const firstFive = await request(
+    `/projects/${completed.project.id}/sessions?limit=5&excludeRoutine=true`,
+  );
+  expect(firstFive.status).toBe(200);
+  expect(await firstFive.json()).toMatchObject({
+    items: Array.from({ length: 5 }, () => expect.anything()),
+    nextCursor: expect.any(String),
+  });
   const detail = await request(
     `/projects/${completed.project.id}/sessions/${completed.id}`,
   );

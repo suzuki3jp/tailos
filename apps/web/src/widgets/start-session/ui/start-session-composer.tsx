@@ -50,8 +50,9 @@ export function StartSessionComposer({ autoFocus }: { autoFocus?: boolean }) {
   const start = useMutation({
     mutationFn: (input: Parameters<typeof startSession>[0]) =>
       startSession(input),
-    onSuccess: async ({ sessionId, projectId }) => {
-      await invalidateSessionLists(queryClient, projectId);
+    onSuccess: ({ sessionId, projectId }) => {
+      // Open the Session without waiting for every page of the lists to reload.
+      void invalidateSessionLists(queryClient, projectId);
       router.push(sessionPath(sessionId));
     },
   });

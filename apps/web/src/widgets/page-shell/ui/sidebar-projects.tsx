@@ -1,10 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useId } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useId } from "react";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { IconPlus } from "@tabler/icons-react";
-import { projectSessionsQueryOptions } from "@/entities/session";
+import {
+  projectSessionsQueryOptions,
+  uniqueSessions,
+} from "@/entities/session";
 import {
   projectsQueryOptions,
   type SelectableProject,
@@ -12,7 +19,13 @@ import {
 import { requestErrorStatus } from "@/shared/api";
 import { cn } from "@/shared/lib/cn";
 import { newSessionPath } from "@/shared/lib/session-path";
-import { iconButtonVariants } from "@/shared/ui/design-systems";
+import { Button, iconButtonVariants } from "@/shared/ui/design-systems";
+import {
+  pagesAfterSeeMore,
+  readsMorePages,
+  retrySessions,
+  shownPagesQueryOptions,
+} from "../model/project-sessions";
 import { SidebarRetry } from "./sidebar-retry";
 import { SidebarSessionList } from "./sidebar-session-list";
 
@@ -55,7 +68,15 @@ function SidebarProject({
   activeSessionId?: string;
 }) {
   const headingId = useId();
-  const query = useQuery(projectSessionsQueryOptions(project.id));
+  const cache = useQueryClient();
+  const query = useInfiniteQuery(projectSessionsQueryOptions(project.id));
+  const shown = shownPagesQueryOptions(project.id);
+  const { data: shownPages } = useQuery(shown);
+  const readsMore = readsMorePages(query, shownPages);
+  const { fetchNextPage } = query;
+  useEffect(() => {
+    if (readsMore) void fetchNextPage();
+  }, [readsMore, fetchNextPage]);
   return (
     <section aria-labelledby={headingId} className="mt-6 flex flex-col gap-1.5">
       <div className="group/project flex items-center justify-between gap-2 px-6">
@@ -80,7 +101,7 @@ function SidebarProject({
       </div>
       {query.data && (
         <SidebarSessionList
-          sessions={query.data}
+          sessions={uniqueSessions(query.data.pages, Infinity)}
           activeSessionId={activeSessionId}
         />
       )}
@@ -88,8 +109,30 @@ function SidebarProject({
         <SidebarRetry
           message="Sessions could not be loaded."
           label={`Retry sessions in ${project.name}`}
-          query={query}
+          query={{
+            isFetching: query.isFetching,
+            refetch: retrySessions(query),
+          }}
         />
+      )}
+      {query.hasNextPage && !query.isFetchNextPageError && (
+        // Closer to the list than the section's gap, as part of it.
+        <div className="-mt-1.5 px-6">
+          <Button
+            variant="ghost"
+            aria-label={`See more sessions in ${project.name}`}
+            isDisabled={query.isFetching}
+            onPress={() =>
+              cache.setQueryData(
+                shown.queryKey,
+                pagesAfterSeeMore(query, shownPages),
+              )
+            }
+            className="h-auto w-full justify-start rounded-sm border-0 py-0.5 pr-1.5 pl-3 text-caption font-normal text-muted-foreground"
+          >
+            See more
+          </Button>
+        </div>
       )}
     </section>
   );

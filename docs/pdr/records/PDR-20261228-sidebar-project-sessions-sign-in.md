@@ -2,7 +2,7 @@
 schema: 1
 id: PDR-20261228-sidebar-project-sessions-sign-in
 key: web.sidebar.project-sessions
-status: accepted
+status: superseded
 date: "2026-12-28"
 decided_by: suzuki3jp
 areas: [web, sessions, projects]

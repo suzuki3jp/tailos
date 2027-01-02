@@ -84,7 +84,7 @@ function observe(client: QueryClient) {
   };
 }
 
-test("reads the pages See more asked for again after another screen's first page replaces them", async () => {
+test("reads the pages See more asked for again when only a screen's first page is left", async () => {
   stubSessions(() => "answer");
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -174,7 +174,7 @@ test("retries the whole list when its first page failed", async () => {
 test.each([
   { loaded: 1, shown: 1, after: 2 },
   { loaded: 2, shown: 2, after: 3 },
-  // Pressed while a screen's first page has replaced the pages asked for.
+  // Pressed while fewer pages are left than were asked for.
   { loaded: 1, shown: 3, after: 3 },
 ])(
   "asks for one more page than shown, never fewer ($loaded of $shown)",

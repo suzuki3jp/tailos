@@ -4,9 +4,11 @@ import {
   HydrationBoundary,
   QueryClient,
   QueryClientProvider,
+  useQueryClient,
   type DehydratedState,
 } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { keepShownSessions, refreshShownSessions } from "@/entities/session";
 
 // Keep hydration on the same client import path as the provider. Vinext dev can
 // otherwise load a second Query context for a direct Server Component import.
@@ -17,7 +19,12 @@ export function QueryHydration({
   children: ReactNode;
   state: DehydratedState;
 }) {
-  return <HydrationBoundary state={state}>{children}</HydrationBoundary>;
+  const cache = useQueryClient();
+  const kept = useMemo(() => keepShownSessions(cache, state), [cache, state]);
+  useEffect(() => {
+    void refreshShownSessions(cache, kept.outdated);
+  }, [cache, kept]);
+  return <HydrationBoundary state={kept.state}>{children}</HydrationBoundary>;
 }
 
 export function Providers({ children }: { children: ReactNode }) {

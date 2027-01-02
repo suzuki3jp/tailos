@@ -24,10 +24,10 @@ type PagedQuery = {
 };
 
 /**
- * Whether to read the next page to reach what See more asked for. A screen's
- * first page replacing the cache, or an update cancelling See more, leaves
- * fewer pages than that; reading waits for any other read to finish so it
- * never cancels one, and stops on a failure until the retry.
+ * Whether to read the next page to reach what See more asked for. An update
+ * cancelling See more, or a screen's first page filling a cache that dropped
+ * the list, leaves fewer pages than that; reading waits for any other read to
+ * finish so it never cancels one, and stops on a failure until the retry.
  */
 export function readsMorePages(query: PagedQuery, shownPages: number) {
   const loaded = query.data?.pages.length ?? 0;
